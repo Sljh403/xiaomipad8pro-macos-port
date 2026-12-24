@@ -1,0 +1,52 @@
+--- a/DarwinBootPkg/Driver/PackedRamdisk.h
++++ b/DarwinBootPkg/Driver/PackedRamdisk.h
+@@ -11,15 +11,11 @@
+ 
+ STATIC
+ BOOLEAN
+-RamdiskLayout (CONST VOID *Input, UINTN InputSize, UINTN *Expanded, BOOLEAN *Packed)
++RamdiskSpan (CONST UINT8 *Bytes, UINTN InputSize, UINT64 *LogicalOut, UINTN *SpanOut)
+ {
+-  CONST UINT8 *Bytes = Input;
+   UINT64 Logical, Count, Table, Cursor, End, Index, Offset, Length;
+-  *Expanded = InputSize;
+-  *Packed = FALSE;
+-  if ((InputSize > SIZE_256MB) || ((Input == NULL) != (InputSize == 0))) { return FALSE; }
+-  if ((InputSize < 8) || (CompareMem (Input, "DBRDISK1", 8) != 0)) { return TRUE; }
+-  if ((InputSize < 32) || (ReadUnaligned32 ((CONST UINT32 *)(Bytes + 8)) != 1) ||
++  if ((InputSize < 32) || (CompareMem (Bytes, "DBRDISK1", 8) != 0) ||
++      (ReadUnaligned32 ((CONST UINT32 *)(Bytes + 8)) != 1) ||
+       (ReadUnaligned32 ((CONST UINT32 *)(Bytes + 12)) != EFI_PAGE_SIZE)) { return FALSE; }
+   Logical = ReadUnaligned64 ((CONST UINT64 *)(Bytes + 16));
+   Count = ReadUnaligned64 ((CONST UINT64 *)(Bytes + 24));
+@@ -36,8 +32,28 @@
+     End = Offset + Length;
+     Cursor += Length;
+   }
+-  if (Cursor != InputSize) { return FALSE; }
+-  *Expanded = (UINTN)Logical;
++  *LogicalOut = Logical;
++  *SpanOut = (UINTN)Cursor;
++  return TRUE;
++}
++
++STATIC
++BOOLEAN
++RamdiskLayout (CONST VOID *Input, UINTN InputSize, UINTN *Expanded, BOOLEAN *Packed)
++{
++  CONST UINT8 *Bytes = Input;
++  UINT64 FirstLogical = 0, SecondLogical = 0;
++  UINTN FirstSpan = 0, SecondSpan = 0;
++  *Expanded = InputSize;
++  *Packed = FALSE;
++  if ((InputSize > SIZE_256MB) || ((Input == NULL) != (InputSize == 0))) { return FALSE; }
++  if ((InputSize < 8) || (CompareMem (Input, "DBRDISK1", 8) != 0)) { return TRUE; }
++  if (!RamdiskSpan (Bytes, InputSize, &FirstLogical, &FirstSpan)) { return FALSE; }
++  if (FirstSpan != InputSize) {
++    if (!RamdiskSpan (Bytes + FirstSpan, InputSize - FirstSpan, &SecondLogical, &SecondSpan) ||
++        (FirstSpan + SecondSpan != InputSize)) { return FALSE; }
++  }
++  *Expanded = (UINTN)FirstLogical;
+   *Packed = TRUE;
+   return TRUE;
+ }

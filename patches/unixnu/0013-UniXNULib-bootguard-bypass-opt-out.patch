@@ -1,0 +1,15 @@
+--- a/package/UniXNUPkg/Library/UniXNULib/PianoBootGuard.c
++++ b/package/UniXNUPkg/Library/UniXNULib/PianoBootGuard.c
+@@ -389,6 +389,12 @@
+   if ((Entry == NULL) || (Entry->Type != UniXNUEntryXnu) ||
+       !PianoBootGuardEntryIsPersistent (Entry->Args))
+   {
++    return EFI_SUCCESS;
++  }
++
++  if ((Entry->Args != NULL) && (StrStr (Entry->Args, L"piano-bootguard=0") != NULL)) {
++    (VOID)PianoBootGuardClear (FALSE, NULL, NULL);
++    UniXNULog ("bootguard: disabled by piano-bootguard=0; cell 0x714a cleared");
+     return EFI_SUCCESS;
+   }
+ 

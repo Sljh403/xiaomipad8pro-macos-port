@@ -1,0 +1,42 @@
+{
+  "version": "v4g",
+  "source_v4g_ram_sha256": "f7d77ce299d186685c61a39aa2e955c97d54ab589ff76dc187986bea02048a47",
+  "kernel_field_sha256": "0f857cff3ae02db631e2ccc1f70627a9086e93a8b80054bdf475bf0a0fb7c5a4",
+  "fd_sha256": "70a0d224769c168fb64d09fb98b60f0239109ed113f81e5bd2fbf1962643b7ca",
+  "dtb_sha256": "50636effb5f54306ec0ab9a3061cd163d7f003d8797e04585a33205918856840",
+  "target_partition": {
+    "lun": 0,
+    "index": 38,
+    "name": "MACOS_ESP",
+    "first_lba": 52633344,
+    "last_lba": 52895487,
+    "blocks": 262144,
+    "sector_bytes": 4096,
+    "bytes": 1073741824
+  },
+  "esp_files": {
+    "EFI/UniXNU/Payloads/kernel.macho": "2114959c263a90c362486c6e527961a34411bdb9984024ae15313c1613525d49",
+    "EFI/UniXNU/Payloads/kernel.macho.adt": "c70ff8a4520128083e14cc845dc1215ad91b275d675d9e27b9dc74de6c1d3b77",
+    "EFI/UniXNU/Payloads/kernel.macho.trustcache": "d6f7c73278ad66547fa1f6f358740b6ee6998b9d90f210a413b19b8078c73fc6",
+    "EFI/UniXNU/Payloads/scratch-data.img": "aa6b3b91793ee754ea8e1d5117f4bdaa09ad56dc258a266fe77581d25b94d6ab",
+    "EFI/UniXNU/unixnu.toml": "55a63aed078c4675dd1f5da64a23e09e0da6b0f7db949a06f7784c4a6f3ebe85"
+  },
+  "artifacts": {
+    "boot-piano-macos-v4g-esp-v4.img": {
+      "bytes": 3301376,
+      "sha256": "031904e801e4bee9983e3ebfbfb0b02674402e84a0bb5fcffa73eb557d16b2d4"
+    },
+    "boot-piano-macos-v4g-esp-v2.img": {
+      "bytes": 3452928,
+      "sha256": "983f8e7aaeacbf35e45ce4d97a2f5eecf5dec5e9dd40bc37977b94d54941a667"
+    },
+    "esp-piano-macos-v4g.img": {
+      "bytes": 1073741824,
+      "sha256": "a7038bc3645f8088500145031e9c404567b40ed06de51a35d68d19e655b1096c"
+    },
+    "esp-piano-macos-v4g.simg": {
+      "bytes": 113329128,
+      "sha256": "26c1edb01f35cfa94995b0e45be7bc2ac2b5a41d5cfda5b1f43d58f9369ce36a"
+    }
+  }
+}

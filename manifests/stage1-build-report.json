@@ -1,0 +1,49 @@
+{
+  "status": "OFFLINE_VERIFIED_READY_FOR_FASTBOOT_BOOT",
+  "scope": "100% non-destructive fastboot boot only (NEVER fastboot flash)",
+  "device": {
+    "codename": "piano",
+    "serial": "12998395",
+    "ram_profile": "12g",
+    "ddr_run_top": "0xb00000000"
+  },
+  "kernel_source": "yzddmr6/onepluspad-2pro-macos v0.14.1 (SM8750 4K arm64e XNU 27.3 26C62)",
+  "native_kexts_stage1_safe": [
+    "ARMPlatformStandIn",
+    "NativeUfs (inert)",
+    "NativeRamBlock",
+    "NativeGopDisplay",
+    "SoftwareAES"
+  ],
+  "fd": {
+    "path": "/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro/out/fd/piano-uefi-A-bundled.fd",
+    "sha256": "f2f6dcc63fa58a16a0a65532350fefbf8b6bf0bffbcc6dcd2cdf8b2d4efa51fc",
+    "darwinboot_26c62_cpusubtype_patch": true
+  },
+  "dtb": {
+    "path": "/home/SLJH0403/unixnu-work/piano-port/work/inputs/piano-boot.dtb",
+    "sha256": "50636effb5f54306ec0ab9a3061cd163d7f003d8797e04585a33205918856840"
+  },
+  "kc": {
+    "bytes": 112508928,
+    "sha256": "e16f814d77a4c73325367e7b317dc6b3cff631aace4b466a1981aafa8aaeaea5"
+  },
+  "adt": {
+    "bytes": 16856,
+    "sha256": "16a67281d9437834f6e69919c85bf8db5dde0e6cb2aa63049f66c50ae3919dd6"
+  },
+  "trustcache": {
+    "bytes": 451480,
+    "sha256": "36f222602c346149fbc83910224ce425ebf54a46b8a2dcda30b8cb91c37dc7e2"
+  },
+  "images": {
+    "boot-piano-uefi-ram.img": {
+      "bytes": 11837440,
+      "sha256": "559c6ebdc2528cb5b68281c2b4a8405570fa5a6e431553ae838dc1ef21d62504"
+    },
+    "boot-piano-macos-26c62-stage1-ram.img": {
+      "bytes": 127180800,
+      "sha256": "9a5c16ca87978905bff75cb0b06706788c8ad70377c778e0fbfd209487a79097"
+    }
+  }
+}

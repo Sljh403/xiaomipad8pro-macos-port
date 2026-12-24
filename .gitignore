@@ -1,0 +1,26 @@
+# Binaries & Disk Images
+*.img
+*.simg
+*.bin
+*.fd
+*.dtb
+*.adt
+*.macho
+*.trustcache
+*.tar
+*.tar.zst
+*.zip
+*.deb
+*.elf
+*.mbn
+*.fw
+
+# Logs & Python cache
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

@@ -1,0 +1,76 @@
+{
+  "status": "STAGE2_ALL_ARTIFACTS_VERIFIED_READY_FOR_INSTALL",
+  "device": "piano (Xiaomi Pad 8 Pro, 12998395, 12g, 3200x2136)",
+  "partition_plan_4k_lba": {
+    "sector_bytes": 4096,
+    "unchanged_partitions": "1..36 (super, userdata, Windows ESP E:, MSR F: untouched)",
+    "37_OS_shrunk": {
+      "first_lba": 33859584,
+      "last_lba": 52633343,
+      "mib": 73335,
+      "gib": 71.62
+    },
+    "38_MACOS_ESP": {
+      "name": "MACOS_ESP",
+      "type_guid": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+      "first_lba": 52633344,
+      "last_lba": 52895487,
+      "mib": 1024,
+      "gib": 1.0
+    },
+    "39_macos": {
+      "name": "macos",
+      "type_guid": "7C3457EF-0000-11AA-AA11-00306543ECAC",
+      "first_lba": 52895488,
+      "last_lba": 64167679,
+      "mib": 44032,
+      "gib": 43.0,
+      "bytes": 46170898432
+    },
+    "total_allocated_mib": 45056,
+    "total_allocated_gib": 44.0
+  },
+  "system_volume_uuid": "A1F403C5-3F35-493E-9265-223E2549ECF9",
+  "default_account": {
+    "user": "piano",
+    "password": "piano",
+    "auto_login": true,
+    "language": "zh-Hans"
+  },
+  "fd": {
+    "path": "/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro/out/fd/piano-uefi-A-bundled.fd",
+    "sha256": "3b59c398e48cefe969a9125def9536e56213e55b56f8685056dc6a9155d63406",
+    "patches": [
+      "0001..0006",
+      "0007-allow-project-ramdisk"
+    ]
+  },
+  "ram_boot_image": {
+    "path": "/mnt/c/antigravity work space/macos/out/boot-piano-macos-26c62-stage2-ufs-ram.img",
+    "bytes": 127180800,
+    "sha256": "aa9576f40ec844b757bc54b2e624bfc5853e802cdd07802dc7f94f9ddb7093eb"
+  },
+  "adt": {
+    "path": "/mnt/c/antigravity work space/macos/out/piano-26c62-stage2-12g.adt",
+    "bytes": 16908,
+    "sha256": "653071cc6e424a0b6351f2c330d47a97d265cdb4c0261ebc1d6d0bc432d8de70"
+  },
+  "esp_dir": "/mnt/c/antigravity work space/macos/out/stage2-macos-esp",
+  "sparse_store": {
+    "body_simg": {
+      "path": "/mnt/c/antigravity work space/macos/out/stage2-store/macos-store-body.simg",
+      "bytes": 22412676472,
+      "gib": 20.87,
+      "chunks": 16669
+    },
+    "head_simg": {
+      "path": "/mnt/c/antigravity work space/macos/out/stage2-store/macos-store-head.simg",
+      "bytes": 4148,
+      "sha256": "a3a5a78a6f91ca49bf8249eaf754c2fe8e62f8d9cb1627df3974a954c1cd9e0d"
+    },
+    "pages": 11271680,
+    "present_pages": 5471451,
+    "bitmap_blocks": 344
+  },
+  "boot_args_desktop": "-v sheng-smp=1 droidvm-timebase-hz=24000000 arm64_maxoffset=0x7FFFFE000000 vm_compressor=4 panic_on_crash_disabled=1 native-ufs-root=1 offline-apfs-load=1 data-persist=2 project-image=1 rootauth=0 acm_fastsim=1 mac-amfi-launch-permissive=1 native-gop-display-builtin=1 sm8750-llcc-early=0 memory-outside=0 stdio-log=apfs_boot_util"
+}
