@@ -32,6 +32,7 @@
 │   └── unixnu.toml                         # macOS_ESP 使用的 UniXNU 启动配置
 ├── docs/
 │   ├── HANDOFF_REPORT.md                   # 项目完整交接报告
+│   ├── USAGE.md                            # 使用、构建、刷写与排错教程
 │   └── piano-12g-256g-triple-boot-plan.md  # 三系统分区与部署方案
 ├── manifests/
 │   ├── manifest-v4g.json                   # v4g 持久化启动包 SHA-256 与分区几何清单
