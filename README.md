@@ -6,21 +6,21 @@
 
 ---
 
-## 当前验证状态（基线 `v4g`）
+## 当前状态（基线 `v4g`）
 
-- **17 个原生驱动/功能已真机验证**：
-  - Adreno 830 Metal GPU (`3200×2136` 120 Hz 正立显示)
-  - WCN7860 Wi-Fi 7 (`en0`)、蓝牙 5.4、Iris VPU 3.5 HEVC 4K 10-bit 硬解
-  - 硬件 RTC (`sm8750-rtc-sdam-offset=0x72`)
-  - USB-C Gadget (`COM5` 日志、`COM3` root shell、`COM4` HID、`en1` NCM)
-  - 物理按键（针对 `piano` 交换音量 +/-）、温控与空闲降耗
-  - 原生双 IC 背光（`PianoBacklight`，2× KTZ8866）
-  - 原生触控（`PianoTouch`，NT36532E，单指/双指滚动捏合旋转/三指调度中心）
-- **电源键息屏/亮屏 + 5 秒背光滞留修复（`v4f -> v4g`）**：
-  - 适配 `Sm8750Policy` (`sm8750-policy-powerkey-action=1`) + 零轮询 LaunchDaemon `piano-display-sleep`。
-  - 在启动参数中加入 **`native-gop-display-vbl=1`**，解决 `NativeGopDisplay` 在 `piano` 无 `Sm8750Dpu` 硬件 vsync 时触发 `IOMobileFramebufferSwapWait` 5.03 秒超时的问题；实测 `setEnabled:0 -> display off` 从 **5,031 ms 降至 27 ms**。
+### 已修复 / 可用
+- **Wi-Fi**（WCN7860，`en0`）
+- **蓝牙**（Bluetooth 5.4）
+- **触控**（`PianoTouch`，NT36532E，单指/双指滚动捏合旋转/三指调度中心）
+- **实体按键**（针对 `piano` 交换音量 +/-，以及电源键息屏/亮屏与 5 秒背光滞留修复）
+- 另含：原生双 IC 背光（`PianoBacklight`，2× KTZ8866）、硬件 RTC、USB-C Gadget（`COM5` 日志、`COM3` root shell、`COM4` HID、`en1` NCM）
 - **持久化精简启动包与 `38 MACOS_ESP`**：
   - 生成了 3.15 MiB 的 Android boot v4 镜像（兼容原机 96 MiB `boot` 分区格式）与 3.29 MiB 的 v2 镜像，以及 1.00 GiB 4K 扇区 FAT32 `MACOS_ESP` 镜像（含 Sparse 格式）并通过真机启动验证。
+
+### 目前已知 Bug
+- **GPU 未启动**
+- **指纹不可用**
+- **无法识别自带麦克风和扬声器**
 
 ---
 
