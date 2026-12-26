@@ -194,8 +194,8 @@ struct DisplaySleepState {
     cpp = (src_dir / 'Sm8750Policy.cpp').read_text()
 
     # 2a. Add powerKeyAction to Args & readArgs()
-    old = '  uint32_t level, lid, powerKey, kbd, holdoffMs, displayTick, keyboardLid, thermal, thermalGpuMhz, sleep,\n      sleepWake, lidSleepAC;'
-    new = '  uint32_t level, lid, powerKey, powerKeyAction, kbd, holdoffMs, displayTick, keyboardLid, thermal, thermalGpuMhz, sleep,\n      sleepWake, lidSleepAC;'
+    old = '  uint32_t level, lid, powerKey, kbd, holdoffMs, displayTick, keyboardLid, thermal, thermalGpuMhz, sleep,\n      sleepWake;'
+    new = '  uint32_t level, lid, powerKey, powerKeyAction, kbd, holdoffMs, displayTick, keyboardLid, thermal, thermalGpuMhz, sleep,\n      sleepWake;'
     assert old in cpp, 'Missing Args struct in Sm8750Policy.cpp'
     cpp = cpp.replace(old, new, 1)
 

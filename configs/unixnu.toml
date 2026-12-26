@@ -1,17 +1,17 @@
 # Xiaomi Pad 8 Pro (piano, 12g) All-in-One native macOS 27.3 (26C62) Desktop.
 version = 1
 [boot]
-timeout = 3
+timeout = 0
 default = "macos-full"
 [kits]
 autoload = false
 [[entry]]
 id = "macos-full"
-title = "macOS 27.3 (26C62) Full (GPU+WiFi7+BT+USB+VPU+Touch+Backlight+RTC)"
+title = "macOS 27.3 (26C62) v6 (v0.16.0: TurnipMetal+OpenGL/CL+DualRing+LLCC+UFSBoost+TouchKB+BT+WiFiDTIM+KeyStore+ErhaiStatus1.1+Rotate120Hz)"
 type = "xnu"
 path = "Payloads/kernel.macho"
 initrd = "Payloads/scratch-data.img"
-args = "sheng-smp=1 native-ufs-root=1 offline-apfs-load=1 data-persist=2 rootauth=0 sm8750-wifi-l8status=0 sm8750-wifi-iova=1 sm8750-wifi-apple80211=1 sm8750-wifi-native-boot=1 sm8750-wifi-phy=3 sm8750-wifi-sheng=0x7b sm8750-wifi-country=CN sm8750-bt=1 bt_pcie_srs=2 bt-transport-override=3 sm8750-usb-shell=1 wdt=-1 droidvm-timebase-hz=24000000 arm64_maxoffset=0x7FFFFE000000 vm_compressor=4 panic_on_crash_disabled=1 project-image=1 acm_fastsim=1 mac-amfi-launch-permissive=1 piano-bootguard=0 sm8750-llcc-early=0 memory-outside=0 sm8750-rtc=1 sm8750-rtc-sdam-offset=0x72 sm8750-gpu=2 sm8750-gpu-user-vm=1 sm8750-gpu-mem=paged sm8750-gpu-mem-cap-mib=6144 sm8750-gpu-mem-ws-reserve-mib=1536 sm8750-gpu-idle=2 sm8750-gpu-idle-ddr=8 sm8750-gpu-cohtest=1 native-gop-display-builtin=1 native-gop-display-shot=1 native-gop-display-vbl=1 sm8750-wifi=8 sm8750-usb=2 sm8750-usb-hid=1 sm8750-usb-net=1"
+args = "sheng-smp=1 native-ufs-root=1 offline-apfs-load=1 data-persist=2 rootauth=0 sm8750-wifi-l8status=0 sm8750-wifi-iova=1 sm8750-wifi-apple80211=1 sm8750-wifi-native-boot=1 sm8750-wifi-phy=3 sm8750-wifi-sheng=0x7b sm8750-wifi-country=CN sm8750-bt=1 bt_pcie_srs=2 bt-transport-override=3 sm8750-usb-shell=1 sm8750-rotate=3 wdt=-1 droidvm-timebase-hz=24000000 arm64_maxoffset=0x7FFFFE000000 vm_compressor=4 panic_on_crash_disabled=1 project-image=1 acm_fastsim=1 mac-amfi-launch-permissive=1 piano-bootguard=0 sm8750-llcc-early=1 sm8750-rtc=1 sm8750-rtc-sdam-offset=0x72 sm8750-gpu=2 sm8750-gpu-mem-cap-mib=6144 sm8750-gpu-mem-ws-reserve-mib=1536 msgbuf=1048576 native-gop-display-builtin=1 native-gop-display-shot=1 native-gop-display-vbl=1 sm8750-dpu=2 sm8750-dpu-flip=4 native-gop-display-flip=1 sm8750-dpu-ahb-vote=1 sm8750-dpu-cold=0 sm8750-wifi=8 sm8750-usb=2 sm8750-usb-hid=1 sm8750-usb-net=1"
 [[entry]]
 id = "reset"
 title = "Restart"

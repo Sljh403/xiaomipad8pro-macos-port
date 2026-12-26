@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Build Complete All-in-One Stage 2+GPU+SoC native macOS 27.3 (26C62) boot image for Xiaomi Pad 8 Pro (piano, 12g).
 
 ZERO re-flashing of the 21 GiB `macos` UFS partition required; ZERO OnePlus `erhai`-only board drivers!
@@ -266,7 +266,7 @@ def patch_video_obj(dst):
 
 
 def patch_buttons_obj(dst):
-    """Patch ErhaiButtons/ErhaiButtons.o decodeKeys in ErhaiButtons::poll() to swap Vol+/Vol- for Xiaomi piano.
+    """Patch v0.15.0 ErhaiButtons/ErhaiButtons.o decodeKeys in BOTH probeKeys() and sample() to swap Vol+/Vol- for Xiaomi piano.
 
     OnePlus erhai: PON bit7=Power, PON bit6=VolUp,   PM8550 GPIO6 bit0 (active-low)=VolDown.
     Xiaomi  piano: PON bit7=Power, PON bit6=VolDown, PM8550 GPIO6 bit0 (active-low)=VolUp.
@@ -274,32 +274,50 @@ def patch_buttons_obj(dst):
     src = PREBUILT / 'native-kexts/ErhaiButtons/ErhaiButtons.o'
     blob = bytearray(src.read_bytes())
 
-    old_seq = struct.pack('<6I',
-        0x53077d0a,  # lsr w10, w8, #7       ; bit0 = power (pon>>7)
-        0x53057d08,  # lsr w8, w8, #5        ; erhai: pon bit6 -> bit1 (volUp)
-        0x121f0108,  # and w8, w8, #0x2
+    # 1) probeKeys() @ 0x15ec
+    old_probe = struct.pack('<5I',
+        0x53057d0a,  # lsr w10, w8, #5       ; erhai: pon bit6 -> bit1 (volUp)
+        0x121f014a,  # and w10, w10, #0x2
+        0x2a481d4a,  # orr w10, w10, w8, lsr #7 ; bit0 = power (pon>>7)
         0x331e012a,  # bfi w10, w9, #2, #1   ; erhai: gpio bit0 -> bit2 (volDown)
-        0x2a080148,  # orr w8, w10, w8
+        0x521e014b,  # eor w11, w10, #0x4    ; erhai: invert bit2
+    )
+    new_probe = struct.pack('<5I',
+        0x53047d0a,  # lsr w10, w8, #4       ; piano: pon bit6 -> bit2 (volDown)
+        0x121e014a,  # and w10, w10, #0x4
+        0x2a481d4a,  # orr w10, w10, w8, lsr #7 ; bit0 = power (pon>>7)
+        0x331f012a,  # bfi w10, w9, #1, #1   ; piano: gpio bit0 -> bit1 (volUp)
+        0x521f014b,  # eor w11, w10, #0x2    ; piano: invert bit1
+    )
+    assert blob.count(old_probe) == 1, 'Expected exact 1 probeKeys decodeKeys sequence in v0.15.0 ErhaiButtons.o'
+    at1 = blob.find(old_probe)
+    blob[at1:at1 + len(old_probe)] = new_probe
+
+    # 2) sample() @ 0x378c
+    old_sample = struct.pack('<5I',
+        0x53057ea8,  # lsr w8, w21, #5       ; erhai: pon bit6 -> bit1 (volUp)
+        0x121f0108,  # and w8, w8, #0x2
+        0x33071ea8,  # bfxil w8, w21, #7, #1 ; bit0 = power (pon>>7)
+        0x331e02c8,  # bfi w8, w22, #2, #1   ; erhai: gpio bit0 -> bit2 (volDown)
         0x521e0114,  # eor w20, w8, #0x4     ; erhai: invert bit2
     )
-    new_seq = struct.pack('<6I',
-        0x53077d0a,  # lsr w10, w8, #7       ; bit0 = power (pon>>7)
-        0x53047d08,  # lsr w8, w8, #4        ; piano: pon bit6 -> bit2 (volDown)
+    new_sample = struct.pack('<5I',
+        0x53047ea8,  # lsr w8, w21, #4       ; piano: pon bit6 -> bit2 (volDown)
         0x121e0108,  # and w8, w8, #0x4
-        0x331f012a,  # bfi w10, w9, #1, #1   ; piano: gpio bit0 -> bit1 (volUp)
-        0x2a080148,  # orr w8, w10, w8
+        0x33071ea8,  # bfxil w8, w21, #7, #1 ; bit0 = power (pon>>7)
+        0x331f02c8,  # bfi w8, w22, #1, #1   ; piano: gpio bit0 -> bit1 (volUp)
         0x521f0114,  # eor w20, w8, #0x2     ; piano: invert bit1
     )
-    assert blob.count(old_seq) == 1, 'Expected exact 1 decodeKeys sequence in ErhaiButtons.o'
-    at = blob.find(old_seq)
-    blob[at:at + len(old_seq)] = new_seq
+    assert blob.count(old_sample) == 1, 'Expected exact 1 sample decodeKeys sequence in v0.15.0 ErhaiButtons.o'
+    at2 = blob.find(old_sample)
+    blob[at2:at2 + len(old_sample)] = new_sample
     dst.write_bytes(bytes(blob))
 
-    # Verify with llvm-objdump that the 6 instructions disassemble cleanly
+    # Verify with llvm-objdump
     r = subprocess.run(['llvm-objdump', '-d', str(dst)], capture_output=True, text=True, check=True)
     dis = r.stdout
-    for expected in ('lsr\tw10, w8, #7', 'lsr\tw8, w8, #4', 'and\tw8, w8, #0x4',
-                     'bfi\tw10, w9, #1, #1', 'orr\tw8, w10, w8', 'eor\tw20, w8, #0x2'):
+    for expected in ('lsr\tw10, w8, #4', 'and\tw10, w10, #0x4', 'bfi\tw10, w9, #1, #1', 'eor\tw11, w10, #0x2',
+                     'lsr\tw8, w21, #4', 'and\tw8, w8, #0x4', 'bfi\tw8, w22, #1, #1', 'eor\tw20, w8, #0x2'):
         assert expected in dis, f'Missing expected instruction {expected!r} in patched ErhaiButtons.o'
     # Verify truth table mathematically
     for pwr in (0, 1):
@@ -307,13 +325,135 @@ def patch_buttons_obj(dst):
             for vup in (0, 1):
                 w8 = (pwr << 7) | (vdn << 6)
                 w9 = 0 if vup else 1  # active-low GPIO6
-                w10 = (w8 >> 7) & 1
-                w8b = (w8 >> 4) & 4
-                w10 = (w10 & ~2) | ((w9 & 1) << 1)
-                w20 = (w10 | w8b) ^ 2
-                assert w20 == (pwr | (vup << 1) | (vdn << 2))
-    print(f'  [Buttons]  ErhaiButtons.piano.o @ {at:#x}: Vol+/Vol- swapped cleanly (objdump + truth-table PASS)')
+                t = ((w8 >> 4) & 4) | ((w8 >> 7) & 1)
+                t = (t & ~2) | ((w9 & 1) << 1)
+                out = t ^ 2
+                assert out == (pwr | (vup << 1) | (vdn << 2))
+    print(f'  [Buttons]  ErhaiButtons.piano.o probe@{at1:#x} + sample@{at2:#x}: Vol+/Vol- swapped (objdump + truth-table PASS)')
     return dst
+
+
+def patch_native_gop_display_obj(dst):
+    """Disable UBWC compressed surface layout in NativeGopDisplay.o::planePixels() for GOP copy mode.
+
+    In v0.15.0, SurfacePixels.h treats compressionType==2 ('&BGA') as Qualcomm UBWC 5.0 when it fits,
+    which requires Sm8750Dpu scanout. On Xiaomi piano GOP copy mode, NativeGopDisplay::openSource()
+    refuses any surface with flagsBytesPerRow != 0. NOP the `b.ls` at the end of the UBWC fit check
+    so it always falls through to the plain linear-row return (flagsBytesPerRow = 0).
+    """
+    src = PREBUILT / 'native-kexts/NativeGopDisplay/NativeGopDisplay.o'
+    blob = bytearray(src.read_bytes())
+    # Unique sequence: madd x14, x12, x14, x13; cmp x14, x0; b.ls +0x4c; str x20, [x19]; cmp w24, #2
+    old_seq = struct.pack('<5I',
+        0x9b0e358e,  # madd x14, x12, x14, x13
+        0xeb0001df,  # cmp  x14, x0
+        0x54000269,  # b.ls 0x18c
+        0xf9000274,  # str  x20, [x19]
+        0x71000b1f,  # cmp  w24, #2
+    )
+    new_seq = struct.pack('<5I',
+        0x9b0e358e,  # madd x14, x12, x14, x13
+        0xeb0001df,  # cmp  x14, x0
+        0xd503201f,  # nop  (disable UBWC layout for GOP copy mode)
+        0xf9000274,  # str  x20, [x19]
+        0x71000b1f,  # cmp  w24, #2
+    )
+    assert blob.count(old_seq) == 1, 'Expected exact 1 UBWC fit branch in v0.15.0 NativeGopDisplay.o'
+    at = blob.find(old_seq)
+    blob[at:at + len(old_seq)] = new_seq
+    dst.write_bytes(bytes(blob))
+    print(f'  [Display]  NativeGopDisplay.piano.o @ {at:#x}: UBWC disabled for GOP copy mode (PASS)')
+    return dst
+
+
+def _resign_adhoc_macho(raw):
+    """Recompute SHA-256 hashes for all 4 KiB pages in a thin arm64/arm64e ad-hoc Mach-O CodeDirectory."""
+    magic, _, _, _, ncmds, _, _, _ = struct.unpack_from('<8I', raw, 0)
+    assert magic == 0xfeedfacf, f'Expected thin arm64 Mach-O, got {magic:#x}'
+    cs_off = cs_size = None
+    off = 32
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from('<2I', raw, off)
+        if cmd == 0x1d:  # LC_CODE_SIGNATURE
+            cs_off, cs_size = struct.unpack_from('<2I', raw, off + 8)
+        off += cmdsize
+    assert cs_off is not None and cs_off + cs_size == len(raw), 'Invalid LC_CODE_SIGNATURE'
+    sb_magic, sb_len, sb_count = struct.unpack_from('>3I', raw, cs_off)
+    assert sb_magic == 0xfade0cc0, f'Bad SuperBlob magic {sb_magic:#x}'
+    cd_off = None
+    for i in range(sb_count):
+        btype, boff = struct.unpack_from('>2I', raw, cs_off + 12 + i * 8)
+        if btype == 0:
+            cd_off = cs_off + boff
+    assert cd_off is not None, 'No CodeDirectory found'
+    cd_magic, cd_len, cd_ver, cd_flags, hash_off, ident_off, n_special, n_code, code_limit, hash_size, hash_type, platform, page_log2, spare2 = struct.unpack_from(
+        '>9I4BI', raw, cd_off
+    )
+    assert cd_magic == 0xfade0c02, f'Bad CD magic {cd_magic:#x}'
+    assert (cd_flags & 0x2) != 0, f'Expected ad-hoc signature, flags={cd_flags:#x}'
+    assert hash_type == 2 and hash_size == 32, f'Expected SHA-256, got {hash_type}/{hash_size}'
+    page_size = 1 << page_log2
+    assert page_size == 4096 and code_limit == cs_off
+    return cd_off, cd_len, hash_off, n_code, code_limit, page_size
+
+
+def patch_and_resign_turnip_metal(src_bin, dst_bin):
+    """Disable UBWC compressed surfaces in v0.15.0 TurnipMetal for GOP copy mode and re-sign ad-hoc CodeDirectory.
+
+    1) In initWithAcceleratorPort block_invoke (0x21dc4): NOP `cbz w0, +0x44` so WindowServer also gets
+       CAEnableFramebufferCompression=false & CAEnableIOSurfaceCompression=false.
+    2) In pixelsOf() (0x31044): NOP `b.ls +0x4c` so surfacePixels() always returns plain linear rows (flagsBytesPerRow=0),
+       matching NativeGopDisplay.piano.o bit-for-bit.
+    """
+    raw = bytearray(src_bin.read_bytes())
+    cd_off, cd_len, hash_off, n_code, code_limit, page_size = _resign_adhoc_macho(raw)
+    # Self-verify EVERY existing page hash BEFORE patching
+    for slot in range(n_code):
+        p_start = slot * page_size
+        p_end = min(p_start + page_size, code_limit)
+        expect_h = hashlib.sha256(raw[p_start:p_end]).digest()
+        stored_h = bytes(raw[cd_off + hash_off + slot * 32 : cd_off + hash_off + (slot + 1) * 32])
+        assert expect_h == stored_h, f'Pre-patch page hash mismatch in TurnipMetal at slot {slot}'
+    orig_cdhash = hashlib.sha256(raw[cd_off:cd_off + cd_len]).digest()[:20].hex()
+
+    # Patch 1: keepApplicationSurfacesPlain() WindowServer early-return cbz w0 -> nop (v0.16.0 @ 0x24a64)
+    p1_old = struct.pack('<4I', 0x9119b021, 0x94079d72, 0x34000220, 0x90001568)
+    p1_new = struct.pack('<4I', 0x9119b021, 0x94079d72, 0xd503201f, 0x90001568)
+    assert raw[:cs_off_of(raw)].count(p1_old) == 1, 'Expected exact 1 WindowServer cbz in TurnipMetal'
+    at1 = raw.find(p1_old, 0, code_limit)
+    raw[at1:at1 + len(p1_old)] = p1_new
+
+    # Patch 2: pixelsOf() UBWC fit check b.ls -> nop
+    p2_old = struct.pack('<5I', 0x9b0e358e, 0xeb0001df, 0x54000269, 0xf9000274, 0x71000b3f)
+    p2_new = struct.pack('<5I', 0x9b0e358e, 0xeb0001df, 0xd503201f, 0xf9000274, 0x71000b3f)
+    assert raw[:code_limit].count(p2_old) == 1, 'Expected exact 1 UBWC fit branch in TurnipMetal'
+    at2 = raw.find(p2_old, 0, code_limit)
+    raw[at2:at2 + len(p2_old)] = p2_new
+
+    # Recompute SHA-256 hashes for ALL code pages
+    for slot in range(n_code):
+        p_start = slot * page_size
+        p_end = min(p_start + page_size, code_limit)
+        new_h = hashlib.sha256(raw[p_start:p_end]).digest()
+        raw[cd_off + hash_off + slot * 32 : cd_off + hash_off + (slot + 1) * 32] = new_h
+    new_cdhash = hashlib.sha256(raw[cd_off:cd_off + cd_len]).digest()[:20].hex()
+    assert new_cdhash != orig_cdhash
+    dst_bin.parent.mkdir(parents=True, exist_ok=True)
+    dst_bin.write_bytes(bytes(raw))
+    dst_bin.chmod(0o755)
+    print(f'  [Metal]    TurnipMetal patched (WS@{at1:#x}, UBWC@{at2:#x}) & re-signed: cdhash {orig_cdhash[:12]}.. -> {new_cdhash[:12]}..')
+    return dst_bin
+
+
+def cs_off_of(raw):
+    magic, _, _, _, ncmds, _, _, _ = struct.unpack_from('<8I', raw, 0)
+    off = 32
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from('<2I', raw, off)
+        if cmd == 0x1d:
+            return struct.unpack_from('<2I', raw, off + 8)[0]
+        off += cmdsize
+    raise RuntimeError('No LC_CODE_SIGNATURE')
 
 
 def patch_and_resign_wcn7860_firmware(src_bin, dst_bin):
@@ -403,36 +543,49 @@ def patch_and_resign_wcn7860_firmware(src_bin, dst_bin):
 
 
 def link_full_kc(work_dir):
-    """Link all 17 verified safe kexts (15 OnePlus/Sm8750 + Xiaomi PianoTouch + PianoBacklight) into kernelcollection-piano-full.bin."""
-    print('=== 1. Linking All-in-One Kernel Collection (17 verified safe kexts: +PianoTouch +PianoBacklight) ===')
+    """Link all 19 verified safe kexts (15 OnePlus/Sm8750 + Xiaomi PianoTouch + PianoBacklight + PianoPower + PianoAudio) into kernelcollection-piano-full.bin."""
+    print('=== 1. Linking All-in-One Kernel Collection (19 verified safe kexts: +PianoTouch +PianoBacklight +PianoPower +PianoAudio) ===')
     target = work_dir / 'kernelcollection-piano-full.bin'
     log_path = work_dir / 'collection-piano-full.log'
     kernel = PREBUILT / 'builder/out/k27/kernel.macho'
 
     patched_objs = {
-        ('Sm8750Gpu', 'VendorFirmware.o'): patch_vendor_firmware_obj(work_dir / 'VendorFirmware.piano.o'),
-        ('Sm8750Wifi', 'WifiFirmware.o'):  patch_wifi_firmware_obj(work_dir / 'WifiFirmware.piano.o'),
-        ('Sm8750Video', 'Sm8750Video.o'):  patch_video_obj(work_dir / 'Sm8750Video.piano.o'),
+        ('Sm8750Gpu', 'Sm8750Gpu.o'):       PORT / 'work/kext-build/Sm8750Gpu-v016/Sm8750Gpu.piano.o',
+        ('Sm8750Gpu', 'GpuScheduler.o'):    PORT / 'work/kext-build/Sm8750Gpu-v016/GpuScheduler.piano.o',
+        ('Sm8750Gpu', 'GpuDevice.o'):       PORT / 'work/kext-build/Sm8750Gpu-v016/GpuDevice.piano.o',
+        ('Sm8750Gpu', 'GpuResidency.o'):    PORT / 'work/kext-build/Sm8750Gpu-v016/GpuResidency.piano.o',
+        ('Sm8750Gpu', 'GpuSurfaceCache.o'): PORT / 'work/kext-build/Sm8750Gpu-v016/GpuSurfaceCache.piano.o',
+        ('Sm8750Gpu', 'GpuUserClient.o'):   PORT / 'work/kext-build/Sm8750Gpu-v016/GpuUserClient.piano.o',
+        ('Sm8750Gpu', 'VendorFirmware.o'):  patch_vendor_firmware_obj(work_dir / 'VendorFirmware.piano.o'),
+        ('Sm8750Dpu', 'Sm8750Dpu.o'):       PORT / 'work/kext-build/PianoDpu-v016/Sm8750Dpu.piano.o',
+        ('Sm8750Dpu', 'DpuFlip.o'):         PORT / 'work/kext-build/PianoDpu-v016/DpuFlip.piano.o',
+        ('Sm8750Dpu', 'DpuSlices.o'):       PORT / 'work/kext-build/PianoDpu-v016/DpuSlices.piano.o',
+        ('NativeGopDisplay', 'NativeGopDisplay.o'): PORT / 'work/kext-build/PianoDpu-v016/NativeGopDisplay.piano.o',
+        ('Sm8750Wifi', 'WifiFirmware.o'):   patch_wifi_firmware_obj(work_dir / 'WifiFirmware.piano.o'),
+        ('Sm8750Video', 'Sm8750Video.o'):   patch_video_obj(work_dir / 'Sm8750Video.piano.o'),
         ('ErhaiButtons', 'ErhaiButtons.o'): patch_buttons_obj(work_dir / 'ErhaiButtons.piano.o'),
         ('Sm8750Policy', 'Sm8750Policy.o'): PORT / 'work/kext-build/Sm8750Policy/Sm8750Policy.o',
     }
+    assert patched_objs[('Sm8750Gpu', 'Sm8750Gpu.o')].is_file(), 'Run compile_sm8750_gpu_v015.py first'
+    assert patched_objs[('Sm8750Dpu', 'Sm8750Dpu.o')].is_file(), 'Run compile_piano_dpu_v015.py first'
     assert patched_objs[('Sm8750Policy', 'Sm8750Policy.o')].is_file(), 'Run compile-policy-and-daemon.py first'
 
     safe_modules = (
         ('ARMPlatformStandIn', PREBUILT / 'native-kexts/ARMPlatformStandIn.json'),
+        ('Sm8750Gpu',          PREBUILT / 'native-kexts/Sm8750Gpu.json'),
+        ('Sm8750Thermal',      PREBUILT / 'native-kexts/Sm8750Thermal.json'),
         ('NativeUfs',          PREBUILT / 'persistent-kexts/NativeUfs.json'),
         ('NativeRamBlock',     PREBUILT / 'native-kexts/NativeRamBlock.json'),
         ('NativeGopDisplay',   PREBUILT / 'native-kexts/NativeGopDisplay.json'),
         ('SoftwareAES',        PREBUILT / 'native-kexts/SoftwareAES.json'),
-        ('Sm8750Gpu',          PREBUILT / 'native-kexts/Sm8750Gpu.json'),
         ('Sm8750Wifi',         PREBUILT / 'native-kexts/Sm8750Wifi.json'),
         ('Sm8750WifiEthernet', PREBUILT / 'native-kexts/Sm8750WifiEthernet.json'),
         ('Sm8750AirLink',      PREBUILT / 'native-kexts/Sm8750AirLink.json'),
         ('Sm8750Bluetooth',    PREBUILT / 'native-kexts/Sm8750Bluetooth.json'),
         ('Sm8750Dwc3',         PREBUILT / 'native-kexts/Sm8750Dwc3.json'),
-        ('Sm8750Thermal',      PREBUILT / 'native-kexts/Sm8750Thermal.json'),
         ('Sm8750Policy',       PREBUILT / 'native-kexts/Sm8750Policy.json'),
         ('Sm8750Video',        PREBUILT / 'native-kexts/Sm8750Video.json'),
+        ('Sm8750Dpu',          PREBUILT / 'native-kexts/Sm8750Dpu.json'),
         ('ErhaiButtons',       PREBUILT / 'native-kexts/ErhaiButtons.json'),
     )
 
@@ -441,21 +594,33 @@ def link_full_kc(work_dir):
          'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoTouch NT36532E)'),
         ('PianoBacklight', D / 'tooling/k27/kext/PianoBacklight.json', PORT / 'work/kext-build/PianoBacklight/objects.json',
          'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoBacklight 2x KTZ8866)'),
+        ('PianoPower',     D / 'tooling/k27/kext/PianoPower.json',     PORT / 'work/kext-build/PianoPower/objects.json',
+         'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoPower ADSP/Battery)'),
+        ('PianoAudio',     D / 'tooling/k27/kext/PianoAudio.json',     PORT / 'work/kext-build/PianoAudio/objects.json',
+         'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoAudio 4x FS19xx + VA DMIC)'),
+        ('PianoSensors',   D / 'tooling/k27/kext/PianoSensors.json',   PORT / 'work/kext-build/PianoSensors/objects.json',
+         'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoSensors ADSP SSC)'),
     )
 
     collection_mod = runpy.run_path(str(SUPPORT / 'collection.py'))
     identity = runpy.run_path(str(ONEPLUS / 'tools/project_identity.py'))
     keep = KEEP.read_text().split()
+    for req_kext in ('com.apple.iokit.IOAudio2Family', 'com.apple.iokit.IOSurface'):
+        if req_kext not in keep:
+            keep.append(req_kext)
     raw_specs = [p for _, p in safe_modules]
     copyrights = collection_mod['load_copyrights'](raw_specs, ONEPLUS / 'drivers')
     piano_specs = []
     for _, spec_path, objs_json, copy_str in piano_kexts:
         assert objs_json.is_file(), f'Missing compiled kext objects: {objs_json}'
         pspec = json.loads(spec_path.read_text())
-        # Bridge PianoA830 -> Sm8750Gpu (which exports _sm8750_gcc_vote_owner)
+        # Bridge PianoA830 -> Sm8750Gpu and com.unixnu.driver.NativeUfs -> org.erhai.driver.NativeUfs
         if 'com.unixnu.driver.PianoA830' in pspec.get('libraries', {}):
             pspec['libraries'].pop('com.unixnu.driver.PianoA830')
             pspec['libraries']['org.erhai.driver.Sm8750Gpu'] = '1.0.0'
+        if 'com.unixnu.driver.NativeUfs' in pspec.get('libraries', {}):
+            pspec['libraries'].pop('com.unixnu.driver.NativeUfs')
+            pspec['libraries']['org.erhai.driver.NativeUfs'] = '1.0.0'
         pspec['objects'] = str(objs_json)
         pspec['_host_objects'] = True
         copyrights[pspec['bundle']] = {'copyright': copy_str}
@@ -651,10 +816,18 @@ def build_full_project_and_trust(work_dir, now_utc):
         dst_fw = fw_stage / 'gpu' / name
         shutil.copyfile(PIANO_GPU_FW_DIR / name, dst_fw)
         add(dst_fw, 'Library/Firmware/Adreno830/' + name)
-    gpu_bundle = USERLAND / 'graphics/NativeAdrenoMetal.bundle'
+    gpu_bundle = USERLAND / 'graphics/TurnipMetal.bundle'
+    patched_tm = patch_and_resign_turnip_metal(
+        gpu_bundle / 'Contents/MacOS/TurnipMetal',
+        staging / 'TurnipMetal.patched',
+    )
     for src in sorted(p for p in gpu_bundle.rglob('*') if p.is_file()):
-        add(src, str(Path('System/Library/Extensions/NativeAdrenoMetal.bundle') / src.relative_to(gpu_bundle)),
-            mode=src.stat().st_mode & 0o777)
+        rel = src.relative_to(gpu_bundle)
+        if rel.as_posix() == 'Contents/MacOS/TurnipMetal':
+            add(patched_tm, str(Path('System/Library/Extensions/TurnipMetal.bundle') / rel), mode=0o755)
+        else:
+            add(src, str(Path('System/Library/Extensions/TurnipMetal.bundle') / rel),
+                mode=src.stat().st_mode & 0o777)
 
     # Wi-Fi 7: Xiaomi OS4.0.6.0 WCN7860 firmware + all 5 userland daemons/scripts
     (fw_stage / 'wifi').mkdir(parents=True)
@@ -682,7 +855,7 @@ def build_full_project_and_trust(work_dir, now_utc):
             mode=0o755 if src.name == 'Sm8750VideoService' else 0o644)
 
     # Safe Utilities: USB root shell, Thermal daemon, On-Screen Keyboard (OSK), gop-shot, erhai-bench
-    # (Strictly excludes OnePlus-only Camera/Pen/Torch/BootSwitch/Rotate/ErhaiStatus!)
+    # (Strictly excludes OnePlus-only Camera/Pen/Torch/BootSwitch/Rotate!)
     util_root = USERLAND / 'utilities/install'
     safe_utils = [
         ('usr/local/libexec/sm8750-usb-shell', 0o755),
@@ -706,16 +879,119 @@ def build_full_project_and_trust(work_dir, now_utc):
     add(disp_daemon, 'usr/local/libexec/piano-display-sleep', mode=0o755)
     add(disp_plist, 'Library/LaunchDaemons/org.erhai.piano-display-sleep.plist', mode=0o644)
 
+    # ErhaiStatus menu bar utility (universal prebuilt binary, already signed with kTCCServiceAccessibility 鈥?do NOT re-sign!)
+    erhai_status_app = USERLAND / 'utilities/install/Applications/ErhaiStatus.app'
+    assert (erhai_status_app / 'Contents/MacOS/ErhaiStatus').is_file(), f'Missing ErhaiStatus.app at {erhai_status_app}'
+    for src in sorted(p for p in erhai_status_app.rglob('*') if p.is_file()):
+        rel = src.relative_to(erhai_status_app)
+        mode = 0o755 if rel.as_posix() == 'Contents/MacOS/ErhaiStatus' else (src.stat().st_mode & 0o777)
+        add(src, str(Path('Applications/ErhaiStatus.app') / rel), mode=mode)
+    add(ONEPLUS / 'image/org.erhai.status.plist', 'Library/LaunchAgents/org.erhai.status.plist', mode=0o644)
+
+    # v0.16.0 ErhaiTouchKeyboard.app input method (pre-signed with com.apple.developer.hid.virtual.device — do NOT re-sign!)
+    touch_kb_app = USERLAND / 'utilities/install/Library/Input Methods/ErhaiTouchKeyboard.app'
+    assert (touch_kb_app / 'Contents/MacOS/ErhaiTouchKeyboard').is_file(), f'Missing ErhaiTouchKeyboard.app at {touch_kb_app}'
+    for src in sorted(p for p in touch_kb_app.rglob('*') if p.is_file()):
+        rel = src.relative_to(touch_kb_app)
+        mode = 0o755 if rel.as_posix() == 'Contents/MacOS/ErhaiTouchKeyboard' else (src.stat().st_mode & 0o777)
+        add(src, str(Path('Library/Input Methods/ErhaiTouchKeyboard.app') / rel), mode=mode)
+
+    # Custom sm8750-rotated LaunchAgent with 120 Hz CoreAnimation rotation transition (do NOT re-sign 鈥?already ad-hoc signed!)
+    rotate_root = USERLAND / 'rotate/install'
+    rot_bin = PORT / 'work/userland-build/sm8750-rotated'
+    rot_plist = rotate_root / 'Library/LaunchAgents/org.erhai.sm8750-rotated.plist'
+    assert rot_bin.is_file() and rot_plist.is_file(), f'Missing sm8750-rotated ({rot_bin}) or plist ({rot_plist})'
+    add(rot_bin, 'usr/local/libexec/sm8750-rotated', mode=0o755)
+    add(rot_plist, 'Library/LaunchAgents/org.erhai.sm8750-rotated.plist', mode=0o644)
+
+    # Xiaomi Pad 8 Pro ErhaiStatus profile.json5 (strict JSON, schema=1; omits OnePlus boot_switch, torch, and auto-rotate)
+    piano_profile = {
+        'schema': 1,
+        'device': {'symbol': 'ipad.landscape'},
+        'platform': {
+            'github': 'Sljh403/xiaomipad8pro-macos-port',
+            'directory': '/Library/Application Support/xiaomipad8pro-macos-port',
+            'upgrade': {'en': 'docs/USAGE.md', 'zh-Hans': 'docs/USAGE.md', 'zh-Hant': 'docs/USAGE.md'},
+            'manages_app': True,
+        },
+        'hardware': {
+            'cluster_names': {'en': ['2P Prime', '6E Perf'], 'zh-Hans': ['2P 超大', '6E 性能'], 'zh-Hant': ['2P 超大', '6E 效能']},
+            'cluster_freq': {'iokit': 'Sm8750Thermal', 'key': 'cpu{i}-current-khz', 'scale': 0.001},
+            'cluster_max_freq': {'iokit': 'Sm8750Thermal', 'key': 'cpu{i}-max-khz', 'scale': 0.001},
+            'cluster_limit_freq': {'iokit': 'Sm8750Thermal', 'key': 'cpu{i}-ceiling-khz', 'scale': 0.001},
+            'cpu_temp': {'iokit': 'Sm8750Thermal', 'key': 'hottest-cpu-deci-c', 'scale': 0.1},
+            'cpu_speed_limit': {'iokit': 'Sm8750Thermal', 'key': 'cpu-speed-limit'},
+            'gpu_name': 'Adreno 830',
+            'gpu_max_freq': {'sysctl': 'machdep.sm8750_gpu_max_available_mhz'},
+            'gpu_limit_freq': {'sysctl': 'machdep.sm8750_gpu_max_mhz'},
+            'gpu_irq': {'sysctl': 'machdep.sm8750_gpu_irq_active'},
+            'gpu_temp': {'iokit': 'Sm8750Thermal', 'key': 'gpu-temp-deci-c', 'scale': 0.1},
+            'skin_temp': {'iokit': 'Sm8750Thermal', 'key': 'skin-mC', 'scale': 0.001},
+            'refresh_rate': {'iokit': 'Sm8750Dpu', 'key': 'sm8750-dpu-refresh-mhz', 'scale': 0.001},
+            'brightness': {'iokit': 'AppleARMBacklight', 'key': 'IODisplayParameters/brightness'},
+            'network_classes': {
+                'Sm8750WifiEthernet': 'wifi',
+                'Sm8750Wifi80211': 'wifi',
+                'Sm8750UsbNet': 'usb',
+            },
+            'fast_charge': 'PPS',
+        },
+        'controls': [
+            {
+                'id': 'auto-rotate',
+                'kind': 'preference-toggle',
+                'label': {'en': 'Auto-Rotate', 'zh-Hans': '自动旋转', 'zh-Hant': '自動旋轉'},
+                'symbol': 'rotate.right',
+                'domain': 'org.erhai.sm8750-rotated',
+                'key': 'Locked',
+                'invert': True,
+                'notify': 'org.erhai.sm8750-rotated.prefs',
+            },
+        ],
+        'default_prefs': {},
+    }
+    profile_text = json.dumps(piano_profile, indent=2, ensure_ascii=False) + '\n'
+    assert json.loads(profile_text)['schema'] == 1
+    profile_src = staging / 'erhaistatus-profile.json5'
+    profile_src.write_text(profile_text, encoding='utf-8')
+    add(profile_src, 'Library/Application Support/ErhaiStatus/profile.json5', mode=0o644)
+
+    version_src = staging / 'project-VERSION'
+    version_src.write_text(
+        f'0.16.0\ncommit=99d7077f\nbuilt={now_utc.date().isoformat()}\n',
+        encoding='utf-8',
+    )
+    add(version_src, 'Library/Application Support/xiaomipad8pro-macos-port/VERSION', mode=0o644)
+
+    notice_src = staging / 'project-NOTICE'
+    notice_src.write_text(
+        'Xiaomi Pad 8 Pro (piano) Native macOS Port\n'
+        'Repository: https://github.com/Sljh403/xiaomipad8pro-macos-port\n\n'
+        'Built upon and adapted from:\n'
+        '- yzddmr6/onepluspad-2pro-macos (SM8750 macOS drivers, TurnipMetal, desktop image pipeline)\n'
+        '- yzddmr6/ErhaiStatus (menu bar hardware status & quick controls app)\n'
+        '- lenzhang/UniXNU-xiaomipad8pro (Xiaomi Pad 8 Pro PianoTouch, PianoBacklight, PianoPower, PianoAudio)\n',
+        encoding='utf-8',
+    )
+    add(notice_src, 'Library/Application Support/xiaomipad8pro-macos-port/NOTICE', mode=0o644)
+
     # Apply OnePlus desktop.py's exact relocate() so shared Data dirs stay writable and plist paths match!
     relocated_listing = desktop_mod['relocate'](files, staging)
+    relocated_text = relocated_listing.read_text()
+    assert 'Applications/ErhaiStatus.app\topt/erhai/Applications/ErhaiStatus.app' in relocated_text, \
+        f'ErhaiStatus.app missing from relocated links list: {relocated_text}'
+    assert 'Library/Input Methods/ErhaiTouchKeyboard.app\topt/erhai/Applications/ErhaiTouchKeyboard.app' in relocated_text, \
+        f'ErhaiTouchKeyboard.app missing from relocated links list: {relocated_text}'
     # Remove Data-volume link stubs (project-links.sh creates them on the live Data volume from RELOCATED_LIST)
     files = [f for f in files if f['volume'] == 'Project']
     files.append(dict(source=str(relocated_listing), path=desktop_mod['RELOCATED_LIST'], volume='Project', mode=0o644))
-    print('  Relocated links list:\n    ' + relocated_listing.read_text().strip().replace('\n', '\n    '))
+    print('  Relocated links list:\n    ' + relocated_text.strip().replace('\n', '\n    '))
 
     recipe = {
         'base': staging,
         'project_mounts': [
+            'Library/Application Support/ErhaiStatus',
+            'Library/Application Support/xiaomipad8pro-macos-port',
             'Library/Firmware/Adreno830',
             'Library/Firmware/Sm8750Video',
             'Library/Firmware/WCN7860',
@@ -758,6 +1034,9 @@ def build_full_project_and_trust(work_dir, now_utc):
     for r in proj_machos:
         print(f"    {r['path']} cpu={r['cpu']:#x} cdhash={r['cdhash']}")
         assert r['cdhash'], f"Unsigned Mach-O in Project: {r['path']}"
+    assert any(r['path'].endswith('/ErhaiStatus') for r in proj_machos), 'ErhaiStatus missing from Project TrustCache!'
+    assert any(r['path'].endswith('/sm8750-rotated') for r in proj_machos), 'sm8750-rotated missing from Project TrustCache!'
+    assert any(r['path'].endswith('/ErhaiTouchKeyboard') for r in proj_machos), 'ErhaiTouchKeyboard missing from Project TrustCache!'
     final_tc = work_dir / 'piano-full.trustcache'
     final_tc.write_bytes(trust_gate.make_trust(inventory['records'], apple_tc.read_bytes()))
 
@@ -775,12 +1054,13 @@ def build_adt_and_pack(work_dir, kc_path, ramdisk_path, trust_path, now_epoch):
         'vm_compressor=4 panic_on_crash_disabled=1 '
         'native-ufs-root=1 offline-apfs-load=1 data-persist=2 project-image=1 '
         'rootauth=0 acm_fastsim=1 mac-amfi-launch-permissive=1 '
-        'piano-bootguard=0 sm8750-llcc-early=0 memory-outside=0 '
+        'piano-bootguard=0 sm8750-llcc-early=1 '
         'sm8750-rtc=1 sm8750-rtc-sdam-offset=0x72 '
-        'sm8750-gpu=2 sm8750-gpu-user-vm=1 sm8750-gpu-mem=paged '
+        'sm8750-gpu=2 '
         'sm8750-gpu-mem-cap-mib=6144 sm8750-gpu-mem-ws-reserve-mib=1536 '
-        'sm8750-gpu-idle=2 sm8750-gpu-idle-ddr=8 sm8750-gpu-cohtest=1 '
+        'msgbuf=1048576 '
         'native-gop-display-builtin=1 native-gop-display-shot=1 native-gop-display-vbl=1 '
+        'sm8750-dpu=2 sm8750-dpu-flip=4 native-gop-display-flip=1 sm8750-dpu-ahb-vote=1 sm8750-dpu-cold=0 '
         'sm8750-wifi=8 sm8750-wifi-l8status=0 sm8750-wifi-iova=1 '
         'sm8750-wifi-apple80211=1 sm8750-wifi-native-boot=1 sm8750-wifi-phy=3 '
         'sm8750-wifi-sheng=0x7b sm8750-wifi-country=CN '
@@ -790,9 +1070,13 @@ def build_adt_and_pack(work_dir, kc_path, ramdisk_path, trust_path, now_epoch):
         'sm8750-video=6 sm8750-video-vt=1 '
         'sm8750-cpuidle=2 sm8750-policy=2 sm8750-policy-powerkey-action=1 sm8750-policy-lid=0 sm8750-policy-kbd=0 '
         'sm8750-sleep=1 sm8750-sleep-state=1 sm8750-sleep-wake=1 '
-        'erhai-buttons=1 '
-        'piano-touch=2 piano-touch-khz=19200 piano-touch-native=1 piano-touch-pinch=1 '
+        'erhai-buttons=1 sm8750-rotate=3 '
+        'piano-touch=2 piano-touch-khz=19200 piano-touch-native=1 piano-touch-pinch=1 piano-touch-rotate=1 '
         'piano-backlight=2 piano-backlight-native=1 erhai-backlight=2 '
+        'piano-power=2 piano-power-write=0 piano-power-wdog=0 piano-power-chgen=0 piano-rtc-store=0 '
+        'piano-audio=10 piano-audio-spk=0 piano-audio-gain=210 piano-audio-miplay=0 piano-audio-mic-quad=0 '
+        'piano-sensors=4 piano-sensors-rotate=1 piano-sensors-als=0 piano-sensors-extra=0 piano-sensors-amd=0 piano-sensors-persist=1 piano-sensors-accel-sample-time=1 '
+        'pstore-console=0x9cb00000 pstore-console-size=0x200000 '
         'stall-dump=120'
     )
 
@@ -889,6 +1173,14 @@ int test_db(const void *p, size_t n, size_t *exp, int *pk) {{ return RamdiskLayo
             shutil.copyfile(adt_path, payloads / 'kernel.macho.adt')
             shutil.copyfile(trust_path, payloads / 'kernel.macho.trustcache')
             shutil.copyfile(ramdisk_path, payloads / 'scratch-data.img')
+            # Also stage PianoAudio firmware/calibration files under EFI/UniXNU/firmware/PianoAudio/ as ESP fallback
+            audio_fw_src = PORT / 'work/audio-fw-stage'
+            if audio_fw_src.is_dir():
+                fw_dst = stage_dir / 'EFI/UniXNU/firmware/PianoAudio'
+                fw_dst.mkdir(parents=True, exist_ok=True)
+                for fn in ('fs19xx.fsm', 'spk-prot.bin', 'spk-re25.bin'):
+                    if (audio_fw_src / fn).is_file():
+                        shutil.copyfile(audio_fw_src / fn, fw_dst / fn)
             (stage_dir / 'EFI/UniXNU/unixnu.toml').write_text(
                 '# Xiaomi Pad 8 Pro (piano, 12g) All-in-One native macOS 27.3 (26C62) Desktop.\n'
                 'version = 1\n'
@@ -899,7 +1191,7 @@ int test_db(const void *p, size_t n, size_t *exp, int *pk) {{ return RamdiskLayo
                 'autoload = false\n'
                 '[[entry]]\n'
                 'id = "macos-full"\n'
-                'title = "macOS 27.3 (26C62) Full (GPU+WiFi7+BT+USB+VPU+Touch+Backlight+RTC)"\n'
+                'title = "macOS 27.3 (26C62) v6 (v0.16.0: TurnipMetal+OpenGL/CL+DualRing+LLCC+UFSBoost+TouchKB+BT+WiFiDTIM+KeyStore+ErhaiStatus1.1+Rotate120Hz)"\n'
                 'type = "xnu"\n'
                 'path = "Payloads/kernel.macho"\n'
                 'initrd = "Payloads/scratch-data.img"\n'
@@ -948,7 +1240,7 @@ int test_db(const void *p, size_t n, size_t *exp, int *pk) {{ return RamdiskLayo
         esp_out = WIN_OUT / 'stage2-macos-esp-full'
         if esp_out.exists():
             shutil.rmtree(esp_out)
-        write_stage(esp_out, timeout_val=3)
+        write_stage(esp_out, timeout_val=0)
         print(f'EXPORTED: {WIN_OUT / out_img.name} ({out_img.stat().st_size} bytes = {out_img.stat().st_size/(1<<20):.2f} MiB, sha256={sha256(out_img)})')
         print(f'EXPORTED ESP TREE: {esp_out}')
 
@@ -966,3 +1258,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

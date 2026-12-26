@@ -303,6 +303,76 @@ def stage_adapted_sources():
     )
     assert pt_src.count(old_lost) == 1, 'interruptsContact anchor mismatch'
     pt_src = pt_src.replace(old_lost, new_lost, 1)
+
+    # Companion ErhaiTouchHID bridge for OnePlus prebuilt sm8750-rotated ("erhai-touch-rotation" -> PianoTouchRotation)
+    old_pt_cls = 'OSDefineMetaClassAndStructors(PianoTouch, IOService)'
+    new_pt_cls = (
+        'static IOService *gErhaiTouchBridge = nullptr;\n'
+        'OSDefineMetaClassAndStructors(PianoTouch, IOService)\n\n'
+        'class ErhaiTouchHID : public IOService {\n'
+        '  OSDeclareDefaultStructors(ErhaiTouchHID)\n'
+        ' public:\n'
+        '  PianoTouch *fTarget = nullptr;\n'
+        '  IOReturn setProperties(OSObject *properties) override {\n'
+        '    OSDictionary *d = OSDynamicCast(OSDictionary, properties);\n'
+        '    OSNumber *degrees = d ? OSDynamicCast(OSNumber, d->getObject("erhai-touch-rotation")) : nullptr;\n'
+        '    if (!degrees || !fTarget) return IOService::setProperties(properties);\n'
+        '    if (IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeAdministrator) != kIOReturnSuccess &&\n'
+        '        IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeConsoleUser) != kIOReturnSuccess)\n'
+        '      return kIOReturnNotPrivileged;\n'
+        '    const uint64_t deg64 = degrees->unsigned64BitValue();\n'
+        '    if (deg64 > 270) return kIOReturnBadArgument;\n'
+        '    const OSSymbol *fn = OSSymbol::withCString(PAT_FUNCTION);\n'
+        '    IOReturn rc = fn ? fTarget->callPlatformFunction(fn, false, reinterpret_cast<void *>(uintptr_t(deg64)),\n'
+        '                                                     const_cast<char *>("sm8750-rotated"), nullptr, nullptr)\n'
+        '                     : kIOReturnNoMemory;\n'
+        '    OSSafeReleaseNULL(fn);\n'
+        '    if (rc == kIOReturnSuccess) setProperty("erhai-touch-rotation", deg64, 32);\n'
+        '    return rc;\n'
+        '  }\n'
+        '};\n'
+        'OSDefineMetaClassAndStructors(ErhaiTouchHID, IOService)'
+    )
+    assert pt_src.count(old_pt_cls) == 1, 'PianoTouch OSDefineMetaClassAndStructors anchor mismatch'
+    pt_src = pt_src.replace(old_pt_cls, new_pt_cls, 1)
+
+    old_pt_rot = (
+        '  if (gArgs.rotate) {\n'
+        '    setProperty(PAT_PROPERTY, 0ull, 32);\n'
+        '    note("rotation: following the display\'s (piano-touch-rotate=1): %s and the property %s taken (0/90/180/270); 0 until told",\n'
+        '         PAT_FUNCTION, PAT_PROPERTY);\n'
+        '  }'
+    )
+    new_pt_rot = (
+        '  if (gArgs.rotate) {\n'
+        '    setProperty(PAT_PROPERTY, 0ull, 32);\n'
+        '    note("rotation: following the display\'s (piano-touch-rotate=1): %s and the property %s taken (0/90/180/270); 0 until told",\n'
+        '         PAT_FUNCTION, PAT_PROPERTY);\n'
+        '    if (ErhaiTouchHID *br = OSTypeAlloc(ErhaiTouchHID)) {\n'
+        '      if (br->init() && br->attach(this)) {\n'
+        '        br->fTarget = this;\n'
+        '        br->setName("sm8750-touch");\n'
+        '        br->setProperty("erhai-touch-rotation", 0ull, 32);\n'
+        '        br->registerService();\n'
+        '        gErhaiTouchBridge = br;\n'
+        '        note("bridge: registered ErhaiTouchHID for sm8750-rotated");\n'
+        '      } else {\n'
+        '        br->release();\n'
+        '      }\n'
+        '    }\n'
+        '  }'
+    )
+    assert pt_src.count(old_pt_rot) == 1, 'PianoTouch gArgs.rotate start anchor mismatch'
+    pt_src = pt_src.replace(old_pt_rot, new_pt_rot, 1)
+
+    old_pt_latch = '      setProperty(PAT_PROPERTY, uint64_t(fRotation.shown), 32);'
+    new_pt_latch = (
+        '      setProperty(PAT_PROPERTY, uint64_t(fRotation.shown), 32);\n'
+        '      if (gErhaiTouchBridge) gErhaiTouchBridge->setProperty("erhai-touch-rotation", uint64_t(fRotation.shown), 32);'
+    )
+    assert pt_src.count(old_pt_latch) == 1, 'PianoTouch gestures PAT_PROPERTY latch anchor mismatch'
+    pt_src = pt_src.replace(old_pt_latch, new_pt_latch, 1)
+
     pt_dst.write_text(pt_src)
 
     # 3. Adapted PianoBacklight.cpp -> Sm8750Thermal + companion ErhaiBacklight proxy for NativeGopDisplay!
@@ -349,6 +419,7 @@ OSDefineMetaClassAndStructors(ErhaiBacklight, IOService)
         '    if (ErhaiBacklight *bridge = OSTypeAlloc(ErhaiBacklight)) {\n'
         '      if (bridge->init(nullptr)) {\n'
         '        bridge->fTarget = this;\n'
+        '        bridge->setName("sm8750-backlight");\n'
         '        bridge->attach(this);\n'
         '        bridge->registerService(kIOServiceAsynchronous);\n'
         '        note("registered ErhaiBacklight companion bridge for NativeGopDisplay");\n'

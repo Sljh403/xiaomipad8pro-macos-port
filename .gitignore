@@ -14,6 +14,16 @@
 *.elf
 *.mbn
 *.fw
+*.fsm
+*.o
+*.dylib
+*.bundle
+*.app
+
+# Secrets & Keys
+*.key
+*.pem
+secret*
 
 # Logs & Python cache
 *.log
