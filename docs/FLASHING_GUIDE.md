@@ -1,0 +1,323 @@
+# Xiaomi Pad 8 Pro (`piano`) 原生 macOS 27.3 (`v6 / v1.1.0`) 详细刷入与复现教程
+
+本教程完整记录了在 **Xiaomi Pad 8 Pro (`piano`, 12 GB RAM + 256 GB UFS, SM8750, BOE NT36532E `3200×2136` 120 Hz 面板)** 上，从环境准备、源码编译打包、非破坏性 RAM 启动验收，到安全固化写入 **`p38 MACOS_ESP`** 并接入 **ColorOS KernelSU「Piano 多系统」** 的全套步骤。
+
+> **安全红线（操作前必读）**
+> 1. **禁止使用 `fastboot flash boot_a` / `fastboot flash boot_b` 刷入 macOS 镜像**！原生 macOS 通过独立分区 `p38 MACOS_ESP` + 多系统模块的 3.15 MiB 精简 UEFI `boot` 镜像引导，绝不覆盖 Android 主槽。
+> 2. **严禁改动无关分区**：切勿误碰 `p1–p37`（含 Android `userdata`、Windows `p35 ESP` / `p36 MSR` / `p37 OS`、ABL、GPT 分区表）以及已装好系统的 `p39 macos`（升级内核/驱动只需重刷 `p38 MACOS_ESP`）。
+> 3. **先 RAM 验证，再固化刷盘**：任何新构建必须先用 `fastboot boot`（纯内存临时启动，断电即恢复）完整验收后，才能写入 `p38 MACOS_ESP`。
+> 4. **本仓库不含专有二进制**：不包含 Apple macOS 镜像、高通固件、`boot` 镜像、ESP 镜像或个人设备密钥/校准文件，需按第 2–3 章自行提取/编译生成。
+
+---
+
+## 1. 硬件、固件前提与必做备份
+
+### 1.1 目标设备与软件前提
+- **机型**：Xiaomi Pad 8 Pro (`piano`)，12 GB RAM + 256 GB UFS（4096 B 逻辑扇区），已解锁 Bootloader。
+- **屏幕/触控**：BOE 面板（`gpio100=1`），`3200×2136` 120 Hz，NT36532E 触控固件 `v0x13`。
+- **ADSP 固件**：设备 `modem_a` 分区为 HyperOS 4（如 `OS4.0.5.0.XPYCNXM`）ADSP 固件（已通过 `PianoMcaScan_v2.h` 自动探测 HyperOS 3/4 MCA 协议偏移）。
+- **宿主机工具**：
+  - **Windows**：Android `platform-tools`（`adb.exe`、`fastboot.exe`）、Python 3、USB 驱动。
+  - **WSL2 (Ubuntu) / Linux**：Python 3、`clang-21` / `llvm` / `lld`、`mtools`（`mformat`、`mcopy`、`mtype`）、`zstd`、`git`。
+
+### 1.2 必做原机备份（进入 OrangeFox Recovery 后执行）
+在动手创建分区或刷写任何镜像之前，请先在 Recovery 下通过 ADB 备份原机关键分区与 GPT 表到电脑（建议存放在独立目录如 `D:\macos\backups\`）：
+
+```powershell
+# 1. 确认设备已连上 Recovery ADB
+adb devices
+
+# 2. 在设备端导出关键分区和前 8 个 4K 扇区 GPT 表
+adb shell "mkdir -p /tmp/bak; \
+  dd if=/dev/block/by-name/boot_a of=/tmp/bak/boot_a.img bs=4M; \
+  dd if=/dev/block/by-name/boot_b of=/tmp/bak/boot_b.img bs=4M; \
+  dd if=/dev/block/by-name/vendor_boot_a of=/tmp/bak/vendor_boot_a.img bs=4M; \
+  dd if=/dev/block/by-name/init_boot_a of=/tmp/bak/init_boot_a.img bs=4M; \
+  dd if=/dev/block/sda of=/tmp/bak/sda-gpt.bin bs=4096 count=8; \
+  sha256sum /tmp/bak/* > /tmp/bak/SHA256SUMS.txt"
+
+# 3. 拉回电脑妥善保存
+adb pull /tmp/bak D:\macos\backups\device-bak
+adb shell "rm -rf /tmp/bak"
+```
+
+---
+
+## 2. 分区布局与两种部署路径
+
+### 2.1 三系统共存参考分区表（LUN 0 / `/dev/block/sda`，4096 B 扇区）
+
+| 分区 | 分区名 | 起始–结束 LBA (4K) | 容量 | 文件系统 / 用途 | 升级 macOS 时是否触碰 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `p34` | `userdata` | `3632128..33778687` | 115 GiB | Android 数据 | **严禁触碰** |
+| `p35` | `ESP` | `33778688..33855487` | 300 MiB | WOA Windows EFI | **严禁触碰** |
+| `p36` | `MSR` | `33855488..33859583` | 16 MiB | WOA Windows MSR | **严禁触碰** |
+| `p37` | `OS` | `33859584..52633343` | 71.62 GiB | WOA Windows NTFS | **严禁触碰** |
+| **`p38`** | **`MACOS_ESP`** | **`52633344..52895487`** | **1.00 GiB** | **macOS 专属 ESP（4K FAT32，卷标 `PIANOESP`）** | **仅刷此分区** |
+| **`p39`** | **`macos`** | **`52895488..64167679`** | **43.00 GiB** | **macOS 27.3 (`26C62`) APFS 系统与用户卷** | **首次安装写入；升级时保留不重装** |
+
+> 详细三系统分区切分流程请参考 [docs/piano-12g-256g-triple-boot-plan.md](piano-12g-256g-triple-boot-plan.md)。
+
+### 2.2 选择你的部署路径
+- **路径 A（首次安装 macOS）**：先按第 2.3 节切出 `p38 MACOS_ESP`（1 GiB）与 `p39 macos`（43 GiB），用 `scripts/build-stage2-piano.py` 生成带 **Liquid Glass（液态玻璃）+ 简体中文 + 免密自动登录 + 屏幕键盘** 的 `26C62` APFS 镜像并刷入 `p39 macos`，再执行第 3–6 章。
+- **路径 B（已有 `26C62` 系统盘，直接升级到 `v6 / v1.1.0`）**：完全保留 `p39 macos` 数据不重装，直接从第 3 章开始构建并仅更新 `p38 MACOS_ESP`。
+
+### 2.3 首次生成并写入 `p39 macos` 系统卷（仅路径 A 需要）
+1. 将 Apple `26C62` 三个 DMG 文件（`141-78788-086.dmg`、`141-78703-088.dmg`、`141-78526-089.dmg`）放到 `~/unixnu-work/piano-port/apple-cache/`。
+2. 运行 Stage 2 系统卷打包脚本（默认已配置 `reduce_transparency=False`、`reduce_motion=False` 开启液态玻璃，默认账户 `piano` / `piano` 自动登录、语言 `zh-Hans`、启用辅助屏幕键盘）：
+   ```bash
+   python3 ~/unixnu-work/piano-port/build-stage2-piano.py
+   ```
+3. 将生成的 APFS 容器镜像在 Recovery 下写入 `/dev/block/by-name/macos`（即 `/dev/block/sda39`），确认写入后卷 UUID 与 `build-stage2-full-piano.py` 中一致。
+
+---
+
+## 3. 从源码完整构建 `v6 (v1.1.0)` 驱动、RAM 镜像与 ESP 镜像
+
+### 3.1 拉取上游仓库与预构建组件（WSL2 / Linux）
+
+> **原则**：严禁修改任何上游 git 仓库；本仓库所有编译脚本均在 `~/unixnu-work/piano-port/work/` 暂存目录内打补丁并编译。
+
+```bash
+mkdir -p ~/unixnu-work/piano-port/work && cd ~/unixnu-work
+
+# 1. 小米 Pad 8 Pro UniXNU 板级驱动基线
+git clone https://github.com/lenzhang/UniXNU-xiaomipad8pro.git
+git -C UniXNU-xiaomipad8pro checkout db63836
+
+# 2. 一加 Pad 2 Pro SM8750 macOS 上游（v1.1.0）
+git clone https://github.com/yzddmr6/onepluspad-2pro-macos.git
+git -C onepluspad-2pro-macos checkout v1.1.0   # commit 7e6ee045
+
+# 3. TurnipMetal GPU 驱动源码（与 v1.1.0 对齐的精确 commit）
+git clone https://github.com/yzddmr6/TurnipMetal.git
+git -C TurnipMetal checkout 39d81f482b9b9487c342f113470ca6cd59a47a90
+```
+
+从 `yzddmr6/onepluspad-2pro-macos` 的 **`v1.1.0` Release** 下载并校验解压以下三个预构建包，然后建立软链：
+- `erhai-prebuilt-kernel.tar.zst` → `~/unixnu-work/piano-port/work/prebuilt-kernel-v1.1.0`
+- `erhai-prebuilt-userland.tar.zst` → `~/unixnu-work/piano-port/work/prebuilt-userland-v1.1.0`
+- `erhai-prebuilt-host-tools.tar.zst` → `~/unixnu-work/piano-port/work/prebuilt-host-tools-v1.1.0`
+
+```bash
+cd ~/unixnu-work/piano-port/work
+ln -sfn prebuilt-kernel-v1.1.0 prebuilt-kernel
+ln -sfn prebuilt-userland-v1.1.0 prebuilt-userland
+ln -sfn prebuilt-host-tools-v1.1.0 prebuilt-host-tools
+```
+
+将本仓库的文件复制到工作目录：
+- `scripts/*.py` → `~/unixnu-work/piano-port/`
+- `vendor-headers/PianoMcaScan_v2.h` → `~/unixnu-work/piano-port/vendor-headers/`
+- `patches/darwinboot/*.patch` 与 `patches/unixnu/*.patch` → `~/unixnu-work/UniXNU-xiaomipad8pro/firmware/patches/`（按上游说明构建 `piano-uefi-A-bundled.fd` 并准备 `piano-boot.dtb` 与音频固件 `fs19xx.fsm`、`spk-prot.bin`、`spk-re25.bin`）
+
+### 3.2 按顺序编译全部 `piano` 定制内核驱动与用户态
+
+每个脚本都会先运行 **宿主端单元测试（ASan + UBSan）或 ABI / 栈深 / 符号一致性自检**，全部通过后才输出 `arm64e` 目标文件：
+
+```bash
+cd ~/unixnu-work/piano-port
+
+# 1. 触控 (NT36532E) + 双 IC 背光 (2x KTZ8866) + 公共适配头文件 (adapter-inc)
+python3 compile-piano-touch-backlight.py
+
+# 2. 温控与板级热敏电阻 (Sm8750Thermal + Thermal HID + 虚拟皮温 + PianoBoardTemps ABI)
+python3 compile-piano-thermal.py
+
+# 3. 电源/电池 (PianoPower: HyperOS 4 MCA ABI + ReverseVbus 拔插修复 + PowerTelemetryData)
+#    与 音频 (PianoAudio: 4x FS19xx 扬声器 + VA DMIC 双麦)
+python3 compile-piano-power-audio.py
+
+# 4. 传感器 (PianoSensors: ADSP SSC 自动旋转 + 光感)
+python3 compile-piano-sensors.py
+
+# 5. 电源键策略与息屏守护进程 (Sm8750Policy + piano-display-sleep)
+python3 compile-policy-and-daemon.py
+
+# 6. USB Device 调试控制器 (Sm8750Dwc3: 修复非 Device 角色冷启动恢复)
+python3 compile-piano-dwc3.py
+
+# 7. USB-C Host / OTG 控制器 (Sm8750UsbHost: DIO4485 切路 + SC8541 反向 5V + 427-slot xHCI ABI 校验)
+python3 compile-piano-usbhost.py
+
+# 8. 前后双摄像头驱动与系统扩展 (PianoCamera: OV32D40 前摄 + S5KJN1 后摄; PianoCameraExtension: CMIO DER 签名)
+python3 compile-piano-camera.py
+python3 compile-piano-camera-extension.py
+
+# 9. v1.1.0 实体按键 (含 电源+音量下 截图组合键)、显示 DPU (BOE 120Hz + Night Shift PCC + rotshot) 与 Adreno 830 GPU (Metal 4 / RT / Mesh / MLX / OpenGL/CL)
+python3 compile_piano_buttons_v110.py
+python3 compile_piano_dpu_v110.py
+python3 compile_sm8750_gpu_v110.py
+
+# 10. 定制 120 Hz 四向自动旋转过渡动画守护进程
+python3 compile-sm8750-rotated.py
+```
+
+### 3.3 链接完整 KernelCollection 并打包 RAM 验证镜像
+
+> 如果你是为自己的设备构建，请通过环境变量传入本机芯片 ID 与序列号：
+
+```bash
+export DEVICE_SERIAL="<你的8位设备序列号>"
+export DEVICE_CHIP_ID="00000000${DEVICE_SERIAL}"
+
+python3 ~/unixnu-work/piano-port/build-stage2-full-piano.py
+```
+
+**必须确认的离线门禁输出（全绿方可继续）**：
+- `kernelcollection-piano-full.bin`：124 条目（含 25 个原生 kext），11 项 vtable 检查 **0 problem slots**，505 段 **0 overlaps**，15 路 xHCI IR0 中断路由就绪。
+- `TurnipMetal.bundle` v1.1.0 三处二进制补丁与 ad-hoc 重签通过，Project APFS TrustCache 20 个 Mach-O 切片 **0 unsigned**（含 `TurnipMetal`、`libAdrenoCompiler.dylib`、`PianoCameraExtension`、`ErhaiTouchKeyboard`、`ErhaiStatus`、`sm8750-rotated`）。
+- `DarwinBoot 0007 PASS` 与 `check-ram-window.py PASS`（`0x8c0004000..0xaffc04000`，9212 MiB）。
+- 生成 RAM 测试镜像：`out/boot-piano-macos-26c62-full-ram.img`（约 148.29 MiB）。
+
+### 3.4 生成持久化 UEFI `boot` 镜像与 `MACOS_ESP` 镜像
+
+```bash
+python3 ~/unixnu-work/piano-port/build-v6-boot-and-esp.py
+```
+
+该脚本完全离线，直接从上一步生成的 RAM 镜像中提取全部 8 个载荷并完成往返校验，在 `out/v6-persistent/` 下产出 5 个文件：
+
+| 文件 | 大小 | 用途 |
+| :--- | :--- | :--- |
+| `boot-piano-macos-v6-esp-v4.img` | **3.15 MiB** | **Android Boot v4 精简 UEFI 引导镜像（供 ColorOS KernelSU「Piano 多系统」使用）** |
+| `boot-piano-macos-v6-esp-v2.img` | **3.29 MiB** | Android Boot v2 精简 UEFI 镜像（附 DTB，供 `fastboot boot` 验证 ESP 启动） |
+| `esp-piano-macos-v6.img` | **1.00 GiB** | 4K 扇区 FAT32 原始 ESP 镜像（标签 `PIANOESP`，校验基准） |
+| `esp-piano-macos-v6.simg` | **~87.6 MiB** | **Android Sparse 格式 ESP 镜像（实际刷入 `MACOS_ESP` 用）** |
+| `manifest-v6.json` | ~2 KB | 全部 8 个内部文件与 4 个产出镜像的精确 SHA-256 清单 |
+
+---
+
+## 4. 第一步：非破坏性 RAM 启动验证（必做）
+
+**绝对不要跳过这一步！** 先纯内存启动确认真机一切正常，再决定是否写入 `MACOS_ESP`。
+
+### 4.1 进入 ABL Fastboot 并执行严格 Preflight
+将平板关机后按住 **音量下 + 电源键**（或通过重启选单）进入 Fastboot，用数据线连接电脑，在 Windows PowerShell 中执行：
+
+```powershell
+# 1. 确认设备已识别
+fastboot devices
+
+# 2. 严格三项前置检查（任一项不符立即停止！）
+fastboot getvar product        # 必须返回: product: piano
+fastboot getvar is-userspace   # 必须返回: is-userspace: no  (严禁在 fastbootd 下操作)
+
+# 3. 纯内存临时启动 RAM 验证镜像（不写任何分区！）
+fastboot boot D:\macos\out\boot-piano-macos-26c62-full-ram.img
+```
+
+### 4.2 真机验收清单（全部确认正常再进入第 5 章）
+进入 macOS 桌面后逐项测试：
+1. **显示与 GPU**：`3200×2136` 120 Hz 流畅、Liquid Glass 液态玻璃透明动效正常、活动监视器 GPU 历史与进程 `% GPU` 正常、系统信息显示 `Qualcomm Adreno 830`、原彩/夜览色温可调。
+2. **触控、屏幕键盘与按键**：单/双/三指触控正常、点击输入框弹出 `ErhaiTouchKeyboard`、音量 +/- 随横竖屏自适应、**电源键 + 音量下** 截图正常、按电源键秒息屏秒唤醒（无 5 秒背光滞留）。
+3. **自动旋转**：四向旋转触发 120 Hz 过渡动画，`ErhaiStatus` 状态栏快捷开关可用。
+4. **音频与无线**：四扬声器外放 + 双麦录音正常；Wi-Fi 与蓝牙可连接。
+5. **USB-C OTG / 扩展坞**：插入 Type-C 扩展坞后键鼠（有线/2.4G）与 U 盘均能识别，且**拔下重插后仍能稳定二次识别**。
+6. **前后双摄**：打开 Photo Booth / 微信视频，默认前置摄像头画面方向与清晰度正常，且可在应用「摄像头」菜单中自由切换前/后摄。
+
+---
+
+## 5. 第二步：安全固化刷入 `p38 MACOS_ESP`（二选一）
+
+确认 RAM 镜像验收全部通过后，将 `esp-piano-macos-v6.simg` 固化刷入 **`p38 MACOS_ESP`**。以下提供两种安全方案（**推荐方案 1**，最快速；**方案 2** 适合希望在写入前后自动校验所有邻近分区哈希的保守用户）。
+
+### 方案 1（推荐）：ABL Fastboot 直接刷入 `MACOS_ESP`（约 2.5 秒）
+
+1. 将平板重新进入 ABL Fastboot 并连接电脑。
+2. **严格 Preflight 核验（逐条核对无误再执行 flash）**：
+   ```powershell
+   # 1. 核对设备序列号与模式
+   fastboot devices
+   fastboot getvar product                  # 必须返回: piano
+   fastboot getvar is-userspace             # 必须返回: no
+   fastboot getvar partition-size:MACOS_ESP # 必须返回: 0x40000000 (即 1.00 GiB)
+
+   # 2. 核对本地 sparse 镜像 SHA-256 与 manifest-v6.json 完全一致
+   Get-FileHash D:\macos\out\v6-persistent\esp-piano-macos-v6.simg -Algorithm SHA256
+   Get-Content  D:\macos\out\v6-persistent\manifest-v6.json
+   ```
+3. **仅刷写 `MACOS_ESP` 分区**（绝不碰 `boot_a` / `boot_b` / 其他任何分区）：
+   ```powershell
+   fastboot flash MACOS_ESP D:\macos\out\v6-persistent\esp-piano-macos-v6.simg
+   ```
+   预期输出：
+   ```text
+   Sending sparse 'MACOS_ESP' 1/1 (89709 KB)          OKAY [  ~1.9s]
+   Writing 'MACOS_ESP'                                OKAY [  ~0.5s]
+   Finished. Total time: ~2.4s
+   ```
+4. 可先用精简 `v2` UEFI 镜像测试冷启动 `MACOS_ESP`，或直接重启：
+   ```powershell
+   # 可选：立即用精简 UEFI 镜像验证刚刚刷入的 MACOS_ESP 是否可独立冷启
+   fastboot boot D:\macos\out\v6-persistent\boot-piano-macos-v6-esp-v2.img
+
+   # 或直接重启回 Android（再通过多系统选单进 macOS）
+   fastboot reboot
+   ```
+
+### 方案 2（最保守）：OrangeFox Recovery ADB 写入 + 1 GiB 冷读校验
+
+1. 平板重启进入 **OrangeFox Recovery** 并连接电脑，确认 `adb devices` 显示设备。
+2. 运行本仓库自带的安全刷写脚本（会自动检查 `/dev/block/by-name/MACOS_ESP -> /dev/block/sda38`、记录 GPT/`sda35`/`sda37`/`sda39` 前置哈希、`simg2img` 还原校验、`dd conv=fsync` 仅写 `sda38`、清缓存冷读 1 GiB 校验 SHA-256，最后验证邻近分区零变化）：
+   ```powershell
+   $env:V6_OUT_DIR = "D:\macos\out\v6-persistent"
+   # 若连接了多台设备，再设置 $env:DEVICE_SERIAL = "<你的设备序列号>"
+   python scripts/host/write_esp_v6_via_adb.py
+   ```
+3. 看到 `MACOS_ESP (sda38) V6 (v1.1.0) WRITE & FULL 1 GiB COLD READ-BACK VERIFICATION PASSED!` 即全部成功。
+
+---
+
+## 6. 第三步：多系统引导配置（ColorOS + WOA Windows + macOS）
+
+1. 将 **`out/v6-persistent/boot-piano-macos-v6-esp-v4.img`**（**3.15 MiB**，Android Boot v4 格式）拷贝到平板 Android 内部存储。
+2. 在 ColorOS 中打开 **KernelSU →「Piano 多系统」模块**，将 macOS 入口指向该 3.15 MiB `boot-piano-macos-v6-esp-v4.img`。
+3. 之后每次从「Piano 多系统」选择 macOS 启动：
+   - ABL 加载 3.15 MiB 的 UEFI 引导器；
+   - UEFI 自动挂载 `p38 MACOS_ESP`（卷标 `PIANOESP`），读取 `EFI/UniXNU/unixnu.toml`（`timeout = 0` 直进 macOS）；
+   - 加载 `Payloads/kernel.macho` / `.adt` / `.trustcache` / `scratch-data.img` 与音频固件，直接进入 `p39 macos` 桌面。
+4. **后续升级极简**：只要 UEFI 引导器本身没有变更，未来升级内核、驱动或 `TurnipMetal` 时，**只需要重刷 `p38 MACOS_ESP`**，完全无需重新替换多系统模块里的 3.15 MiB `boot` 镜像！
+
+> **为什么 `unixnu.toml` 设置 `timeout = 0` 而不是用 UniXNU 菜单切换 Windows？**  
+> 当前 `piano-uefi-A-bundled.fd` 未编译 ACPI 表（`FACP`/`MADT`/`GTDT`/`MCFG`），无法从 UniXNU 菜单直接链式启动 WOA Windows。因此设为 `timeout = 0` 开机秒进 macOS，统一使用 Android 侧「Piano 多系统」切换 ColorOS / Windows / macOS。
+
+---
+
+## 7. USB 串口调试（COM3 / COM5）与排查技巧
+
+macOS 启动后，通过数据线连接电脑会枚举 3 个 USB CDC 串口与 1 个 NCM 网卡：
+- **`COM5`**：XNU 内核启动与运行日志（**只读**）
+- **`COM3`**：macOS `root` 交互式 Shell（`sm8750-usb-shell`）
+- **`COM4`**：USB HID / 辅助通道；`en1`：USB NCM 调试网卡
+
+### 7.1 Windows PowerShell 连接 `COM3` 的关键注意事项
+使用 .NET `System.IO.Ports.SerialPort` 打开 `COM3` / `COM5` 时，**必须显式开启 `DtrEnable = $true` 和 `RtsEnable = $true`**，否则串口读取永远返回空！
+
+示例（在 PowerShell 中向平板发送命令并拿回输出）：
+```powershell
+$sp = New-Object System.IO.Ports.SerialPort 'COM3', 115200, 'None', 8, 'One'
+$sp.DtrEnable = $true
+$sp.RtsEnable = $true
+$sp.ReadTimeout = 1000
+$sp.Open()
+$sp.Write("`r")
+Start-Sleep -Milliseconds 200
+$sp.DiscardInBuffer()
+$sp.Write("uname -a; ioreg -rn PianoPower -w0 | head -n 40`r")
+Start-Sleep -Milliseconds 800
+Write-Output $sp.ReadExisting()
+$sp.Close()
+```
+也可以直接使用仓库自带的 `python scripts/host/com3_run.py "uname -a"`。
+
+### 7.2 常见问题与快速排错
+1. **如何切换前/后摄像头？**
+   - 系统默认输入设备为前置摄像头（`OV32D40`），后置为 `S5KJN1`。在 Photo Booth 顶部菜单栏点击「摄像头」或在微信视频设置中直接切换即可（Photo Booth 预览窗口本身可能因应用层逻辑不显示悬浮切镜按钮，属 macOS 原生应用特性，从菜单栏切换完全正常）。
+2. **USB-C 扩展坞热拔插失灵？**
+   - 本 `v6 (v1.1.0)` 已内置 `ReverseVbus.h` + `PianoPower.cpp` 的隔离态重武装补丁，拔下重插即可重新上电识别；若个别高功耗扩展坞触发保护，拔出等待 2 秒后重插即可。
+3. **当前已知待修：PD 快充锁 5V / 电流爬升慢 / 净充偏低（~1.8W）**
+   - 代码层已定位主要根因为默认编译 `PIANO_POWER_MIPPS_FILE=0`（无私有密钥）但 `o.mippsRequired` 仍为 `true`，导致 `ChargePolicy.c` 的 `strict_hv()` 命中 `PIANO_CHG_FALLBACK_AUTH` 禁止申请 9V，并退入 5V 100 mA/10s 软件步进。该问题已登记在待修列表，后续将在实机抓包验证后随充电补丁一并更新。
+4. **刷坏 / 无法启动时如何救砖回退？**
+   - 因为从未动过 `boot_a/b` 与 Android / Windows / `p39 macos`，系统底层完全安全。
+   - 重启进 Fastboot，用先前备份的黄金 RAM 镜像执行 `fastboot boot <黄金备份>.img` 即可临时进桌面；或直接重刷上一版验证过的 `esp-piano-macos-*.simg` 到 `MACOS_ESP` 即瞬间恢复。

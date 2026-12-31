@@ -1,8 +1,8 @@
 # Xiaomi Pad 8 Pro (`piano`) 原生 macOS 27.3 移植项目交接报告
 
-> **更新时间**：2026-12-26  
+> **更新时间**：2026-12-31  
 > **目标设备**：Xiaomi Pad 8 Pro (`piano`) / SM8750 (SM8750P) / 12 GB RAM + 256 GB UFS / BOE 屏幕 (`gpio100=1`, `3200×2136`, NT36532E FW `v0x13`)  
-> **系统布局**：ColorOS (port) + KernelSU（「Piano 多系统」模块）+ WOA Windows + 原生 macOS 27.3 (`26C62`) 三系统共存
+> **系统布局**：ColorOS (port) + KernelSU（「Piano 多系统」模块）+ WOA Windows + 原生 macOS 27.3 (`26C62` + Liquid Glass + 自动登录) 三系统共存
 
 ---
 
@@ -10,12 +10,10 @@
 
 | 版本 | 状态 | 核心里程碑 |
 | :--- | :--- | :--- |
-| **`v4g`** | 早期持久化基线 | 触控（`PianoTouch`）、双 IC 背光（`PianoBacklight`）、物理按键、电源键秒息屏/秒亮屏（`native-gop-display-vbl=1` 修复 5 s 滞留）、精简 3.15 MiB UEFI boot + `38 MACOS_ESP` |
-| **`v4h`** | 持久化实机验证 | 适配 `PianoPower` + `PianoAudio`（`piano-audio-spk=0`），修复内置四扬声器与双麦克风；修复意外重启问题 |
-| **`v5a–v5d`** | RAM 实机验证 | 同步上游 `v0.15.0` GPU/DPU 栈：修复窗口拖拽锯齿、`Sm8750Dpu` 零拷贝送显、活动监视器 GPU 历史曲线与每进程 `% GPU`、系统信息 `Qualcomm Adreno 830` |
-| **`v5e`** | **当前持久化稳定基线（位于 `38 MACOS_ESP`）** | 适配 `PianoSensors`（ADSP SSC）四向自动旋转、`ErhaiStatus` 状态栏工具、开机直进 macOS（`timeout = 0`） |
-| **`v5f-r2`** | **RAM 实机验证（黄金备份）** | 新增 `NativeGopDisplay` (`rotshot`) + 定制 `sm8750-rotated`，实现 120 Hz 四向自动旋转过渡动画 |
-| **`v6`** | **已完成构建与离线校验，待真机 RAM 测试** | 完整同步上游 `onepluspad-2pro-macos` **`v0.16.0` (`99d7077f`)**：双队列 GPU、OpenGL/OpenCL、虚幻 `sgx`、`TurnipMetal` v0.16.0、开启 LLCC 缓存（`sm8750-llcc-early=1`）、`ErhaiTouchKeyboard.app`、`ErhaiStatus` v1.1.0、蓝牙秒开、定时唤醒、补齐 7 个 Apple kext；保持原机 `26C62` 不重装 |
+| **`v4g` / `v4h`** | 早期持久化基线 | 触控、双 IC 背光、电源键秒息屏秒唤醒（`native-gop-display-vbl=1`）、`PianoPower` + `PianoAudio` 四扬声器与双麦 |
+| **`v5e` / `v5f-r2`** | 中期稳定基线 | Adreno 830 零拷贝送显、活动监视器 GPU 统计、`PianoSensors` 四向自动旋转 + 120 Hz 过渡动画、`timeout = 0` |
+| **`v6 (v0.16.0)`** | 过渡里程碑 | 同步上游 `v0.16.0`、开启 Liquid Glass 液态玻璃、适配 HyperOS 4 MCA ABI 扫描、移植 USB-C OTG（含热拔插修复）与前后双摄像头（`PianoCamera` + `PianoCameraExtension`） |
+| **`v6-liquid-glass-v1.1.0`** | **当前持久化主力版本（已刷入 `p38 MACOS_ESP` 并实机验收通过）** | 完整同步上游 `onepluspad-2pro-macos` **`v1.1.0` (`7e6ee045`)** + **`TurnipMetal` (`39d81f48`)**：Metal 4 / Ray Tracing / Mesh Shaders / 8×8 SIMD MLX / WebGPU / OpenGL/CL、Night Shift PCC 色温、Thermal HID、电源+音量下截图、`EndpointSecurity`/XProtect、统一 `ErhaiTouchKeyboard`、`system-settings`，并完整保留全部 Xiaomi Pad 8 Pro 修复（Liquid Glass、OTG 热拔插、前后双摄、120 Hz 旋转过渡动画、四扬声器+双麦） |
 
 ---
 
@@ -27,50 +25,40 @@
 | `p35` | `ESP` | `33778688..33855487` | 300 MiB | Windows EFI 分区（**禁动**） |
 | `p36` | `MSR` | `33855488..33859583` | 16 MiB | Windows MSR（**禁动**） |
 | `p37` | `OS` | `33859584..52633343` | 71.62 GiB | Windows NTFS（**禁动**） |
-| **`p38`** | **`MACOS_ESP`** | **`52633344..52895487`** | **1.00 GiB** | **macOS 专属 ESP（当前为 `v5e` 4K FAT32，标签 `PIANOESP`）** |
-| **`p39`** | **`macos`** | **`52895488..64167679`** | **43.00 GiB** | **macOS 27.3 (`26C62`) APFS 系统与用户数据（禁动，剩余 14.71 GB）** |
+| **`p38`** | **`MACOS_ESP`** | **`52633344..52895487`** | **1.00 GiB** | **macOS 专属 ESP（当前为 `v6-liquid-glass-v1.1.0` 4K FAT32，标签 `PIANOESP`）** |
+| **`p39`** | **`macos`** | **`52895488..64167679`** | **43.00 GiB** | **macOS 27.3 (`26C62` + Liquid Glass) APFS 系统与用户数据（禁动）** |
 
 ---
 
-## 3. `v6`（上游 `v0.16.0` 同步）技术摘要与离线门禁
+## 3. `v6-liquid-glass-v1.1.0` 技术摘要与验收结果
 
-1. **上游版本与 ABI 审计**：
-   - `onepluspad-2pro-macos` 切换至干净 tag `v0.16.0` (`99d7077f`)；`UniXNU-xiaomipad8pro` 仍为最新 `db63836`。
-   - 审计确认 `26C62` 与 `26C91` 的 XNU (`xnu-12377.121.6`)、`IO80211Family`/`IOSkywalkFamily`、`KeyStoreStandIn`、`OriginalAESABI` 与 7 个新增保留 Apple kext ABI 完全一致。
-2. **驱动适配要点**：
-   - **`PianoTouch` / `PianoBacklight`**：在桥接对象补充 `setName("sm8750-touch")` 与 `setName("sm8750-backlight")`，同时兼容类名与 `v0.16.0` 服务名匹配（5 项宿主单测全过）。
-   - **`Sm8750Policy`**：保留 `v0.16.0` `sm8750_sleep_alarm` + 键盘服务名，叠加 `piano` 的 `sm8750-policy-powerkey-action=1` 与 `piano-display-sleep`（11,516 项宿主检查全过）。
-   - **`Sm8750Gpu` (`compile_sm8750_gpu_v016.py`)**：保留双硬件队列、`GpuWindows` (OpenGL/OpenCL)、`AppleARMIODevice` + `sgx`；重新叠加 `PerformanceStatistics`、`IOGPUDeviceUserClient` + 双队列 `AppUsage`、`Qualcomm Adreno 830`、`gpu-core-count=12` 及 `PianoPower` 兼容空桩；强制校验 `GpuDevice::started_ == 0x3204`（与 stock `v0.16.0` 严格一致）。
-   - **`Sm8750Dpu` / `NativeGopDisplay` (`compile_piano_dpu_v016.py`)**：按 `v0.16.0` 同步，安全锁定 BOE 120 Hz、`SM8750_DPU_EXTERNAL = 0`、`gColdConfigured = 0`，保留 `IOMobileFramebufferShim`、线性帧缓冲与 `rotShotSysctl`（更新为 `kSm8750DpuPanel`）。
-   - **`TurnipMetal.bundle` v0.16.0**：更新 WindowServer `cbz -> nop` 补丁偏移至 `0x24a64` + UBWC 检查 `0x33cfc` 并重新签名 CodeDirectory。
-   - **离线门禁全绿**：`KC VERIFY OK`（115 条目 / 21 原生 kext / 109.36 MiB / 0 vtable 异常）、Project TrustCache 19 个 Mach-O 零未签名、ADT `CommandLine head = 893 B < 896 B`、`PASS [DarwinBoot 0007]`、`VERIFY PASS`。
+1. **上游对齐与驱动清单（25 个原生 kext / 124 KC 条目）**：
+   - **`Sm8750Gpu` (`compile_sm8750_gpu_v110.py`) + `TurnipMetal@39d81f48`**：从非合并 `objects.json` 替换 7 个 `piano` TU + `VendorFirmware.piano.o` 后执行 `coalesce-weak.py`（52 个目标文件合并 11 个弱符号）；`TurnipMetal` 3 处二进制补丁 + ad-hoc 重签；严格校验 `AGXAccelerator sizeof == 0x88`、`GpuDevice::started_ == 0x2a4`。
+   - **`Sm8750Dpu` / `NativeGopDisplay` (`compile_piano_dpu_v110.py`)**：BOE 120 Hz + Night Shift/PCC（`sm8750-dpu-pcc=1`、`native-gop-display-night-shift=1`）+ `rotshot` + `gColdConfigured=0`。
+   - **`ErhaiButtons` (`compile_piano_buttons_v110.py`)**：兼容小米键位（与一加相反）、支持 `v1.1.0` 电源+音量下组合截图与随屏旋转自适应音量键。
+   - **`Sm8750Thermal` (`compile-piano-thermal.py`)**：整合小米 8 路 PMIC ADC 板级温度 + 虚拟皮温 + `v1.1.0` `Sm8750ThermalHidService`（326-slot vtable 校验）。
+   - **`PianoPower` / `PianoAudio` (`compile-piano-power-audio.py`)**：HyperOS 3/4 MCA ABI 自动扫描（`PianoMcaScan_v2.h`）、`v1.1.0` 4 参数 `UsbcPresence::next` 适配、`ReverseVbus` 隔离态拔插重武装修复、`PowerTelemetryData` 发布。
+   - **`Sm8750UsbHost` / `Sm8750Dwc3` (`compile-piano-usbhost.py` / `compile-piano-dwc3.py`)**：DIO4485 切路 + SC8541 反向 5V 供电租约 + `Sm8750XhciHost` 427-slot ABI 校验 + 15 路 IR0 中断路由。
+   - **`PianoCamera` / `PianoCameraExtension` (`compile-piano-camera.py` / `compile-piano-camera-extension.py`)**：`OV32D40` 前摄（默认输入设备）+ `S5KJN1` 后摄（可切换），DER/CodeDirectory 签名校验通过。
+2. **离线门禁与真机验收**：
+   - `KC VERIFY OK`（124 条目 / 25 原生 kext / 109.56 MiB / 11 vtable 0 异常 / 505 段 0 重叠）、TrustCache 20 Mach-O 0 未签名、`DarwinBoot 0007 PASS`、`check-ram-window.py PASS`、Sparse 往返 SHA-256 校验通过。
+   - RAM 启动实机验证全项通过后，仅刷入 `p38 MACOS_ESP`（`esp-piano-macos-v6.simg`，SHA-256 `4da296e0...`），同步交付 3.15 MiB `boot-piano-macos-v6-esp-v4.img` 供「Piano 多系统」使用。
 
 ---
 
-## 4. 关键产物与备份清单（仅本地保留，不上传仓库）
+## 4. 待修问题备忘（当前搁置）
 
-- **`v6` 待测 RAM 镜像**：`out/boot-piano-macos-26c62-full-ram.img`（145.29 MiB，SHA-256 `2600d2b502134041...`）
-- **`v5f-r2` 黄金 RAM 备份**：`out/boot-piano-macos-26c62-full-v5f-backup.img`（SHA-256 `D3EB177CF6C1253F...`）
-- **`v5e` 持久化包**（`out/v5e-persistent/`，清单见 `manifests/manifest-v5e.json`）：
-  - `boot-piano-macos-v5e-esp-v4.img`（3.15 MiB，KSU 多系统主力镜像）
-  - `boot-piano-macos-v5e-esp-v2.img`（3.29 MiB，`fastboot boot` 镜像）
-  - `esp-piano-macos-v5e.img`（1.00 GiB，已刷入 `sda38`）及 `esp-piano-macos-v5e.simg`（82.49 MiB）
-- **原机分区与 GPT 备份**：`backups/boot-images/`（`boot_a/b`、`vendor_boot`、`init_boot`、`sda-gpt-*.bin` 等）
+### PD 快充停留在 5V、电流爬升慢且净充约 1.8W
+- **代码层已定位 2 个确凿根因**：
+  1. `ChargeImageDefaults.h` 默认 `mipps = 1` 且 `PianoPower.cpp` 设置 `o.mippsRequired = gArgs.mipps || gArgs.cpAuto`，但当前无小米私有 `mipps-keys.bin`（`PIANO_POWER_MIPPS_FILE = 0`，`gMippsKeys.count = 0`），`serviceMipps()` 直接返回，既不置位 `PIANO_CHG_IN_PD_AUTH` 也不置位 `PIANO_CHG_IN_PD_STANDARD`，导致 `ChargePolicy.c` `strict_hv()` 每次均命中 `PIANO_CHG_FALLBACK_AUTH`，永久锁死 5V。
+  2. 停留在 5V PD 后触发 `source_icl()`：起步压回 500 mA，尝试硬件 AICL（`0x2012=1`）超时/失败后退入 `ramp(..., fine=1)`，每 10~15 秒仅涨 100 mA。
+- **后续恢复排查动作**：插 PD 充电器 20–30 秒后通过 COM3 抓取 `ioreg -rn PianoPower -w0`、`AppleSmartBattery`、`Sm8750Thermal` 与 `dmesg`，确认 `Fallback` / `FVRaw` / `AppliedFCC` / `Pack0MA+Pack1MA` / `McaScanAbi`，修复 `o.mippsRequired = (gArgs.mipps && gMippsKeys.count > 0)` 并根据现场数据一并解决 1.8W 净充限制与 9V PD/PPS 策略。
 
 ---
 
 ## 5. 安全边界与不可破坏约束
 
 1. **严禁使用虚拟机**运行 macOS。
-2. **严禁未经用户明确确认修改** `p1–p36`、`p35 ESP`、`p36 MSR`、`p37 OS`、`p39 macos`、`boot_a/b`、ABL 或 KSU 配置。
-3. 执行 `fastboot` 前必须核验 `is-userspace: no` 与 `product: piano`；未经确认不执行刷写或重启。
-4. **必须长期保留的关键开关与约束**：`native-gop-display-vbl=1`、`piano-audio-spk=0`、`sm8750-policy-powerkey-action=1`、`sm8750-dpu-cold=0`、`timeout = 0`、`GpuDevice::started_ == 0x3204`（v0.16.0）、`sm8750-backlight`/`sm8750-touch` 服务名、`piano-sensors-persist=1`。
-5. **严禁向公开仓库提交**任何专有二进制、固件、Apple 文件、传感器校准包、磁盘/启动镜像或个人凭证。
-
----
-
-## 6. 下一步计划
-
-1. **实机 RAM 验证 `v6`**：平板进入 ABL Fastboot 后执行 `fastboot boot out\boot-piano-macos-26c62-full-ram.img`，通过 `COM3` 与真机交互逐项验收 `v0.16.0` 新特性（LLCC 缓存、双队列 GPU、OpenGL/OpenCL、`ErhaiTouchKeyboard`、`ErhaiStatus` v1.1.0、蓝牙秒开、VPU 硬件编解码等）。若 `sm8750-llcc-early=1` 触发早期异常，回退为 `0` 重打即可。
-2. **综合真机测试结果，整理待修复/待移植优先级列表**（如 Wi-Fi 吞吐、USB-C Host/DP Alt-Mode、144 Hz BOE DCS 切换、摄像头、手写笔/键盘盖等）。
-3. **验证通过后打包持久化 `v6`**：生成 `build-v6-boot-and-esp.py` 与 `manifest-v6.json`，在 Recovery 下安全更新 `38 MACOS_ESP`。
+2. **严禁未经确认修改** `p1–p37`、`p39 macos`、`boot_a/b`、ABL 或 KSU 配置；升级仅刷 `p38 MACOS_ESP`。
+3. 执行 `fastboot` 前必须核验 `is-userspace: no`、`product: piano`、`partition-size:MACOS_ESP: 0x40000000` 及本地 SHA-256；改版必先 `fastboot boot` RAM 验证。
+4. **严禁向公开仓库提交**任何专有二进制、固件、Apple 文件、传感器校准包、磁盘/启动镜像、真实设备序列号/MAC 或个人凭证。

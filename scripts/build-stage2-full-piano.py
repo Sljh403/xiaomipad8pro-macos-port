@@ -416,19 +416,35 @@ def patch_and_resign_turnip_metal(src_bin, dst_bin):
         assert expect_h == stored_h, f'Pre-patch page hash mismatch in TurnipMetal at slot {slot}'
     orig_cdhash = hashlib.sha256(raw[cd_off:cd_off + cd_len]).digest()[:20].hex()
 
-    # Patch 1: keepApplicationSurfacesPlain() WindowServer early-return cbz w0 -> nop (v0.16.0 @ 0x24a64)
-    p1_old = struct.pack('<4I', 0x9119b021, 0x94079d72, 0x34000220, 0x90001568)
-    p1_new = struct.pack('<4I', 0x9119b021, 0x94079d72, 0xd503201f, 0x90001568)
+    # Patch 1: keepApplicationSurfacesPlain() WindowServer early-return cbz w0 -> nop (v1.1.0 @ 0x39688)
+    p1_old = struct.pack('<4I', 0x9113f421, 0x9408659e, 0x34000220, 0xf0001b08)
+    p1_new = struct.pack('<4I', 0x9113f421, 0x9408659e, 0xd503201f, 0xf0001b08)
     assert raw[:cs_off_of(raw)].count(p1_old) == 1, 'Expected exact 1 WindowServer cbz in TurnipMetal'
     at1 = raw.find(p1_old, 0, code_limit)
     raw[at1:at1 + len(p1_old)] = p1_new
 
-    # Patch 2: pixelsOf() UBWC fit check b.ls -> nop
+    # Patch 2: pixelsOf() UBWC fit check b.ls -> nop (v1.1.0 @ 0x5804c)
     p2_old = struct.pack('<5I', 0x9b0e358e, 0xeb0001df, 0x54000269, 0xf9000274, 0x71000b3f)
     p2_new = struct.pack('<5I', 0x9b0e358e, 0xeb0001df, 0xd503201f, 0xf9000274, 0x71000b3f)
     assert raw[:code_limit].count(p2_old) == 1, 'Expected exact 1 UBWC fit branch in TurnipMetal'
     at2 = raw.find(p2_old, 0, code_limit)
     raw[at2:at2 + len(p2_old)] = p2_new
+
+    # Patch 3: -[AdrenoTexture usage] expand MTLTextureUsageUnknown (0) -> 0x7 (ShaderRead|ShaderWrite|RenderTarget)
+    # Fixes macOS 27.3 CoreImage CIRenderDestination rejecting CAMetalLayer(framebufferOnly=NO) drawables (Photo Booth black preview).
+    p3_old = struct.pack('<5I', 0xb0001dc8, 0xb9892908, 0x8b080008, 0xf9402500, 0xd65f03c0)
+    assert raw[:code_limit].count(p3_old) == 1, 'Expected exact 1 -[AdrenoTexture usage] sequence in TurnipMetal'
+    at3 = raw.find(p3_old, 0, code_limit)
+    thunk_off = 0x39bff0
+    assert thunk_off + 16 <= code_limit and all(b == 0 for b in raw[thunk_off:thunk_off + 16]), \
+        'Expected 16-byte all-zero __TEXT tail at 0x39bff0 for -[AdrenoTexture usage] thunk'
+    ret_off = at3 + 16
+    delta = thunk_off - ret_off
+    assert (delta & 3) == 0 and -(1 << 27) <= delta < (1 << 27)
+    b_insn = 0x14000000 | ((delta >> 2) & 0x03ffffff)
+    raw[ret_off:ret_off + 4] = struct.pack('<I', b_insn)
+    # cmp x0, #0; mov w8, #7; csel x0, x8, x0, eq; ret
+    raw[thunk_off:thunk_off + 16] = struct.pack('<4I', 0xf100001f, 0x528000e8, 0x9a800100, 0xd65f03c0)
 
     # Recompute SHA-256 hashes for ALL code pages
     for slot in range(n_code):
@@ -441,7 +457,7 @@ def patch_and_resign_turnip_metal(src_bin, dst_bin):
     dst_bin.parent.mkdir(parents=True, exist_ok=True)
     dst_bin.write_bytes(bytes(raw))
     dst_bin.chmod(0o755)
-    print(f'  [Metal]    TurnipMetal patched (WS@{at1:#x}, UBWC@{at2:#x}) & re-signed: cdhash {orig_cdhash[:12]}.. -> {new_cdhash[:12]}..')
+    print(f'  [Metal]    TurnipMetal v1.1.0 patched (WS@{at1:#x}, UBWC@{at2:#x}, Usage@{at3:#x}->{thunk_off:#x}) & re-signed: cdhash {orig_cdhash[:12]}.. -> {new_cdhash[:12]}..')
     return dst_bin
 
 
@@ -550,25 +566,32 @@ def link_full_kc(work_dir):
     kernel = PREBUILT / 'builder/out/k27/kernel.macho'
 
     patched_objs = {
-        ('Sm8750Gpu', 'Sm8750Gpu.o'):       PORT / 'work/kext-build/Sm8750Gpu-v016/Sm8750Gpu.piano.o',
-        ('Sm8750Gpu', 'GpuScheduler.o'):    PORT / 'work/kext-build/Sm8750Gpu-v016/GpuScheduler.piano.o',
-        ('Sm8750Gpu', 'GpuDevice.o'):       PORT / 'work/kext-build/Sm8750Gpu-v016/GpuDevice.piano.o',
-        ('Sm8750Gpu', 'GpuResidency.o'):    PORT / 'work/kext-build/Sm8750Gpu-v016/GpuResidency.piano.o',
-        ('Sm8750Gpu', 'GpuSurfaceCache.o'): PORT / 'work/kext-build/Sm8750Gpu-v016/GpuSurfaceCache.piano.o',
-        ('Sm8750Gpu', 'GpuUserClient.o'):   PORT / 'work/kext-build/Sm8750Gpu-v016/GpuUserClient.piano.o',
-        ('Sm8750Gpu', 'VendorFirmware.o'):  patch_vendor_firmware_obj(work_dir / 'VendorFirmware.piano.o'),
-        ('Sm8750Dpu', 'Sm8750Dpu.o'):       PORT / 'work/kext-build/PianoDpu-v016/Sm8750Dpu.piano.o',
-        ('Sm8750Dpu', 'DpuFlip.o'):         PORT / 'work/kext-build/PianoDpu-v016/DpuFlip.piano.o',
-        ('Sm8750Dpu', 'DpuSlices.o'):       PORT / 'work/kext-build/PianoDpu-v016/DpuSlices.piano.o',
-        ('NativeGopDisplay', 'NativeGopDisplay.o'): PORT / 'work/kext-build/PianoDpu-v016/NativeGopDisplay.piano.o',
-        ('Sm8750Wifi', 'WifiFirmware.o'):   patch_wifi_firmware_obj(work_dir / 'WifiFirmware.piano.o'),
-        ('Sm8750Video', 'Sm8750Video.o'):   patch_video_obj(work_dir / 'Sm8750Video.piano.o'),
-        ('ErhaiButtons', 'ErhaiButtons.o'): patch_buttons_obj(work_dir / 'ErhaiButtons.piano.o'),
-        ('Sm8750Policy', 'Sm8750Policy.o'): PORT / 'work/kext-build/Sm8750Policy/Sm8750Policy.o',
+        ('Sm8750Gpu', 'Sm8750Gpu.o'):          PORT / 'work/kext-build/Sm8750Gpu-v110/Sm8750Gpu.piano.o',
+        ('Sm8750Gpu', 'Sm8750GpuPublished.o'): PORT / 'work/kext-build/Sm8750Gpu-v110/Sm8750GpuPublished.piano.o',
+        ('Sm8750Gpu', 'GpuScheduler.o'):       PORT / 'work/kext-build/Sm8750Gpu-v110/GpuScheduler.piano.o',
+        ('Sm8750Gpu', 'GpuDevice.o'):          PORT / 'work/kext-build/Sm8750Gpu-v110/GpuDevice.piano.o',
+        ('Sm8750Gpu', 'GpuResidency.o'):       PORT / 'work/kext-build/Sm8750Gpu-v110/GpuResidency.piano.o',
+        ('Sm8750Gpu', 'GpuSurfaceCache.o'):    PORT / 'work/kext-build/Sm8750Gpu-v110/GpuSurfaceCache.piano.o',
+        ('Sm8750Gpu', 'GpuUserClient.o'):      PORT / 'work/kext-build/Sm8750Gpu-v110/GpuUserClient.piano.o',
+        ('Sm8750Gpu', 'VendorFirmware.o'):     patch_vendor_firmware_obj(work_dir / 'VendorFirmware.piano.o'),
+        ('Sm8750Dpu', 'Sm8750Dpu.o'):          PORT / 'work/kext-build/PianoDpu-v110/Sm8750Dpu.piano.o',
+        ('Sm8750Dpu', 'DpuFlip.o'):            PORT / 'work/kext-build/PianoDpu-v110/DpuFlip.piano.o',
+        ('Sm8750Dpu', 'DpuSlices.o'):          PORT / 'work/kext-build/PianoDpu-v110/DpuSlices.piano.o',
+        ('NativeGopDisplay', 'NativeGopDisplay.o'): PORT / 'work/kext-build/PianoDpu-v110/NativeGopDisplay.piano.o',
+        ('Sm8750Wifi', 'WifiFirmware.o'):      patch_wifi_firmware_obj(work_dir / 'WifiFirmware.piano.o'),
+        ('Sm8750Video', 'Sm8750Video.o'):      patch_video_obj(work_dir / 'Sm8750Video.piano.o'),
+        ('ErhaiButtons', 'ErhaiButtons.o'):    PORT / 'work/kext-build/ErhaiButtons-v110/ErhaiButtons.piano.o',
+        ('Sm8750Policy', 'Sm8750Policy.o'):    PORT / 'work/kext-build/Sm8750Policy/Sm8750Policy.o',
+        ('Sm8750Thermal', 'Sm8750Thermal.o'):  PORT / 'work/kext-build/Sm8750Thermal/Sm8750Thermal.o',
+        ('Sm8750Dwc3', 'Sm8750Dwc3.o'):        PORT / 'work/kext-build/Sm8750Dwc3/Sm8750Dwc3.o',
     }
-    assert patched_objs[('Sm8750Gpu', 'Sm8750Gpu.o')].is_file(), 'Run compile_sm8750_gpu_v015.py first'
-    assert patched_objs[('Sm8750Dpu', 'Sm8750Dpu.o')].is_file(), 'Run compile_piano_dpu_v015.py first'
+    assert patched_objs[('Sm8750Gpu', 'Sm8750Gpu.o')].is_file(), 'Run compile_sm8750_gpu_v110.py first'
+    assert patched_objs[('Sm8750Gpu', 'Sm8750GpuPublished.o')].is_file(), 'Run compile_sm8750_gpu_v110.py first'
+    assert patched_objs[('Sm8750Dpu', 'Sm8750Dpu.o')].is_file(), 'Run compile_piano_dpu_v110.py first'
+    assert patched_objs[('ErhaiButtons', 'ErhaiButtons.o')].is_file(), 'Run compile_piano_buttons_v110.py first'
     assert patched_objs[('Sm8750Policy', 'Sm8750Policy.o')].is_file(), 'Run compile-policy-and-daemon.py first'
+    assert patched_objs[('Sm8750Thermal', 'Sm8750Thermal.o')].is_file(), 'Run compile-piano-thermal.py first'
+    assert patched_objs[('Sm8750Dwc3', 'Sm8750Dwc3.o')].is_file(), 'Run compile-piano-dwc3.py first'
 
     safe_modules = (
         ('ARMPlatformStandIn', PREBUILT / 'native-kexts/ARMPlatformStandIn.json'),
@@ -600,6 +623,8 @@ def link_full_kc(work_dir):
          'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoAudio 4x FS19xx + VA DMIC)'),
         ('PianoSensors',   D / 'tooling/k27/kext/PianoSensors.json',   PORT / 'work/kext-build/PianoSensors/objects.json',
          'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoSensors ADSP SSC)'),
+        ('PianoCamera',    PORT / 'work/kext-build/PianoCamera/PianoCamera.json', PORT / 'work/kext-build/PianoCamera/objects.json',
+         'Copyright (c) 2026 UniXNU-xiaomipad8pro contributors (PianoCamera OV32D40 + S5KJN1 + Spectra ISP)'),
     )
 
     collection_mod = runpy.run_path(str(SUPPORT / 'collection.py'))
@@ -626,13 +651,39 @@ def link_full_kc(work_dir):
         copyrights[pspec['bundle']] = {'copyright': copy_str}
         piano_specs.append(pspec)
 
+    # USB Host (OTG) stack for Xiaomi Pad 8 Pro (piano):
+    # - Sm8750UsbHost (piano-adapted: DIO4485 @0x42, orientation gpio61, traceSdamOffset=0, PianoPower UCSI/PAN/ReverseVBUS)
+    # - Sm8750UsbHostStackA2 (codeless bundle: AppleUSBXHCI/Hub/HID/MassStorage/SCSI/USB-Eth + HID keyboard/mouse personalities)
+    # - Sm8750XhciHost (AppleUSBXHCI subclass with IR0 isoch drain + 64-bit hi-lo quirk, ABI-verified against 26C62 KC)
+    usbhost_spec_path = PORT / 'work/kext-build/Sm8750UsbHost/Sm8750UsbHost.json'
+    usbhost_abi = PORT / 'work/kext-build/Sm8750XhciHost/abi-26C62-piano.json'
+    xhci_abi_tool = ONEPLUS / 'drivers/soc/usb/host/tooling/k27/xhci-abi.py'
+    assert usbhost_spec_path.is_file() and usbhost_abi.is_file(), 'Run compile-piano-usbhost.py first'
+    usbhost_spec = json.loads(usbhost_spec_path.read_text())
+    usbhost_spec['_host_objects'] = True
+    copyrights[usbhost_spec['bundle']] = {'copyright': 'Copyright (c) 2026 OnePlus/Piano contributors (Sm8750UsbHost DIO4485)'}
+
+    stack_a2_path = PREBUILT / 'native-kexts/Sm8750UsbHostStackA2.json'
+    xhci_host_path = PREBUILT / 'native-kexts/Sm8750XhciHost.json'
+    usb_extra_specs = [json.loads(stack_a2_path.read_text()), json.loads(xhci_host_path.read_text())]
+    for us in usb_extra_specs:
+        copyrights.setdefault(us['bundle'], {'copyright': us.get('copyright', 'Copyright (c) 2026 Leo Zhang')})
+
     with tempfile.TemporaryDirectory(dir=work_dir, prefix='.kc-full-') as tmp:
         staging = Path(tmp)
+        routed = staging / 'desktop_collection.ir0.bin'
+        subprocess.run([sys.executable, str(xhci_abi_tool), 'route-ir0', '--abi', str(usbhost_abi),
+                        str(BASE_KC), str(routed)], check=True)
         normalized = staging / 'desktop_collection.normalized.bin'
         subprocess.run([sys.executable, str(SUPPORT / 'normalize-bluetooth-codeless.py'),
-                        str(BASE_KC), str(normalized)], check=True)
+                        str(routed), str(normalized)], check=True)
 
-        descriptors = [json.loads(p.read_text()) for p in raw_specs] + piano_specs
+        base_descs = [json.loads(p.read_text()) for p in raw_specs]
+        for bd in base_descs:
+            if bd.get('name') == 'Sm8750Bluetooth' and 'patch_personalities' in bd:
+                # Let Sm8750UsbHostStackA2 gate AppleUSBHostResources/TypeC instead of Bluetooth disabling it.
+                bd['patch_personalities'].pop('com.apple.iokit.IOUSBHostFamily', None)
+        descriptors = base_descs + piano_specs + [usbhost_spec] + usb_extra_specs
         identifiers = {s['bundle'] for s in descriptors}
         staged_specs = []
         used_patches = set()
@@ -644,10 +695,16 @@ def link_full_kc(work_dir):
                     spec['libraries'][dep] = identity['version']()
             is_host = spec.pop('_host_objects', False)
             if 'objects' in spec:
+                need_coalesce = False
                 if is_host:
                     objs = json.loads(Path(spec['objects']).read_text())
                 else:
-                    objs = [str(local(p)) for p in json.loads(local(spec['objects']).read_text())]
+                    obj_json = local(spec['objects'])
+                    if obj_json.parent.name == 'coalesced' and (obj_json.parent.parent / 'objects.json').is_file():
+                        # Start from uncoalesced objects when substituting recompiled TUs, then re-run coalesce-weak.py
+                        obj_json = obj_json.parent.parent / 'objects.json'
+                        need_coalesce = True
+                    objs = [str(local(p)) for p in json.loads(obj_json.read_text())]
                 for i, o in enumerate(objs):
                     key = (spec['name'], Path(o).name)
                     if key in patched_objs:
@@ -655,7 +712,13 @@ def link_full_kc(work_dir):
                         used_patches.add(key)
                 listing = staging / (spec['name'] + '.objects.json')
                 listing.write_text(json.dumps(objs))
-                spec['objects'] = str(listing)
+                if need_coalesce:
+                    coa_dir = staging / (spec['name'] + '.coalesced')
+                    subprocess.run([sys.executable, str(SUPPORT / 'coalesce-weak.py'),
+                                    str(listing), str(coa_dir), '--report'], check=True)
+                    spec['objects'] = str(coa_dir / 'objects.json')
+                else:
+                    spec['objects'] = str(listing)
             sp = staging / (spec['name'] + '.json')
             sp.write_text(json.dumps(spec))
             staged_specs.append(sp)
@@ -713,8 +776,10 @@ def link_full_kc(work_dir):
             missing = set(b.get('OSBundleLibraries', {})) - names
             if missing:
                 raise ValueError(f'{b["CFBundleIdentifier"]}: missing libraries {missing}')
-        expected = {s['bundle'] for s in descriptors}
+        expected = {s['bundle'] for s in descriptors if 'objects' in s}
         assert not (expected - set(kc.entries)), f'Missing native entries: {expected - set(kc.entries)}'
+        expected_all = {s['bundle'] for s in descriptors}
+        assert not (expected_all - names), f'Missing prelink bundles: {expected_all - names}'
         segs = sorted((s['va'], s['va'] + s['size'], bundle, s['name'])
                       for bundle in kc.entries
                       for s in kc.macho(bundle)['segments'] if s['size'] and s['name'] != '__LINKEDIT')
@@ -798,6 +863,7 @@ def build_full_project_and_trust(work_dir, now_utc):
     # Core scripts & LaunchDaemons
     add(ONEPLUS / 'image/project-links.sh',          'opt/erhai/libexec/erhai-project-links', mode=0o755)
     add(ONEPLUS / 'image/disabled-jobs',             'opt/erhai/share/disabled-jobs')
+    add(ONEPLUS / 'image/system-settings',           'opt/erhai/share/system-settings')
     add(ONEPLUS / 'image/org.erhai.project-links.plist', 'System/Library/LaunchDaemons/org.erhai.project-links.plist')
     add(persist_src,                                 'opt/erhai/libexec/erhai-persist', mode=0o755)
     add(ONEPLUS / 'image/org.erhai.persist.plist',   'System/Library/LaunchDaemons/org.erhai.persist.plist')
@@ -864,6 +930,7 @@ def build_full_project_and_trust(work_dir, now_utc):
         ('Library/LaunchDaemons/org.erhai.thermald.plist', 0o644),
         ('usr/local/libexec/erhai-osk', 0o755),
         ('Library/LaunchAgents/org.erhai.osk.plist', 0o644),
+        ('Library/LaunchAgents/org.erhai.touchkeyboard.plist', 0o644),
         ('usr/local/bin/gop-shot', 0o755),
         ('usr/local/bin/erhai-bench', 0o755),
     ]
@@ -878,6 +945,18 @@ def build_full_project_and_trust(work_dir, now_utc):
     assert disp_daemon.is_file() and disp_plist.is_file(), 'Run compile-policy-and-daemon.py first'
     add(disp_daemon, 'usr/local/libexec/piano-display-sleep', mode=0o755)
     add(disp_plist, 'Library/LaunchDaemons/org.erhai.piano-display-sleep.plist', mode=0o644)
+
+    # PianoCamera CoreMediaIO SystemExtension (Front 32MP OV32D40 + Rear 50MP S5KJN1 + AF + Spectra 1080p30 ISP)
+    cam_ext_root = PORT / 'work/userland-build/camera-extension/install'
+    cam_ext_bundle = cam_ext_root / 'usr/local/libexec/PianoCameraExtension.systemextension'
+    cam_ext_plist = cam_ext_root / 'Library/LaunchDaemons/com.unixnu.piano.camera.extension.plist'
+    assert (cam_ext_bundle / 'Contents/MacOS/PianoCameraExtension').is_file() and cam_ext_plist.is_file(), \
+        'Run compile-piano-camera-extension.py first'
+    for src in sorted(x for x in cam_ext_bundle.rglob('*') if x.is_file()):
+        rel = src.relative_to(cam_ext_bundle)
+        mode = 0o755 if rel.as_posix() == 'Contents/MacOS/PianoCameraExtension' else 0o644
+        add(src, str(Path('usr/local/libexec/PianoCameraExtension.systemextension') / rel), mode=mode)
+    add(cam_ext_plist, 'Library/LaunchDaemons/com.unixnu.piano.camera.extension.plist', mode=0o644)
 
     # ErhaiStatus menu bar utility (universal prebuilt binary, already signed with kTCCServiceAccessibility 鈥?do NOT re-sign!)
     erhai_status_app = USERLAND / 'utilities/install/Applications/ErhaiStatus.app'
@@ -958,7 +1037,7 @@ def build_full_project_and_trust(work_dir, now_utc):
 
     version_src = staging / 'project-VERSION'
     version_src.write_text(
-        f'0.16.0\ncommit=99d7077f\nbuilt={now_utc.date().isoformat()}\n',
+        f'1.1.0\ncommit=7e6ee045\nbuilt={now_utc.date().isoformat()}\n',
         encoding='utf-8',
     )
     add(version_src, 'Library/Application Support/xiaomipad8pro-macos-port/VERSION', mode=0o644)
@@ -1034,9 +1113,12 @@ def build_full_project_and_trust(work_dir, now_utc):
     for r in proj_machos:
         print(f"    {r['path']} cpu={r['cpu']:#x} cdhash={r['cdhash']}")
         assert r['cdhash'], f"Unsigned Mach-O in Project: {r['path']}"
+    assert any(r['path'].endswith('/TurnipMetal') for r in proj_machos), 'TurnipMetal missing from Project TrustCache!'
+    assert any(r['path'].endswith('/libAdrenoCompiler.dylib') for r in proj_machos), 'libAdrenoCompiler.dylib missing from Project TrustCache!'
     assert any(r['path'].endswith('/ErhaiStatus') for r in proj_machos), 'ErhaiStatus missing from Project TrustCache!'
     assert any(r['path'].endswith('/sm8750-rotated') for r in proj_machos), 'sm8750-rotated missing from Project TrustCache!'
     assert any(r['path'].endswith('/ErhaiTouchKeyboard') for r in proj_machos), 'ErhaiTouchKeyboard missing from Project TrustCache!'
+    assert any(r['path'].endswith('/PianoCameraExtension') for r in proj_machos), 'PianoCameraExtension missing from Project TrustCache!'
     final_tc = work_dir / 'piano-full.trustcache'
     final_tc.write_bytes(trust_gate.make_trust(inventory['records'], apple_tc.read_bytes()))
 
@@ -1054,6 +1136,7 @@ def build_adt_and_pack(work_dir, kc_path, ramdisk_path, trust_path, now_epoch):
         'vm_compressor=4 panic_on_crash_disabled=1 '
         'native-ufs-root=1 offline-apfs-load=1 data-persist=2 project-image=1 '
         'rootauth=0 acm_fastsim=1 mac-amfi-launch-permissive=1 '
+        'ml-timeout-debug-ack=0 cs-native4k-threads=6 '
         'piano-bootguard=0 sm8750-llcc-early=1 '
         'sm8750-rtc=1 sm8750-rtc-sdam-offset=0x72 '
         'sm8750-gpu=2 '
@@ -1061,21 +1144,24 @@ def build_adt_and_pack(work_dir, kc_path, ramdisk_path, trust_path, now_epoch):
         'msgbuf=1048576 '
         'native-gop-display-builtin=1 native-gop-display-shot=1 native-gop-display-vbl=1 '
         'sm8750-dpu=2 sm8750-dpu-flip=4 native-gop-display-flip=1 sm8750-dpu-ahb-vote=1 sm8750-dpu-cold=0 '
+        'sm8750-dpu-pcc=1 native-gop-display-night-shift=1 '
         'sm8750-wifi=8 sm8750-wifi-l8status=0 sm8750-wifi-iova=1 '
         'sm8750-wifi-apple80211=1 sm8750-wifi-native-boot=1 sm8750-wifi-phy=3 '
         'sm8750-wifi-sheng=0x7b sm8750-wifi-country=CN '
         'sm8750-bt=1 bt_pcie_srs=2 bt-transport-override=3 '
         'sm8750-usb=2 sm8750-usb-shell=1 sm8750-usb-hid=1 '
         'sm8750-usb-net=1 sm8750-usb-net-txflow=1 '
+        'sm8750-usb-handoff=1 sm8750-usb-smmu=2 sm8750-usbhost=1 '
         'sm8750-video=6 sm8750-video-vt=1 '
         'sm8750-cpuidle=2 sm8750-policy=2 sm8750-policy-powerkey-action=1 sm8750-policy-lid=0 sm8750-policy-kbd=0 '
         'sm8750-sleep=1 sm8750-sleep-state=1 sm8750-sleep-wake=1 '
         'erhai-buttons=1 sm8750-rotate=3 '
         'piano-touch=2 piano-touch-khz=19200 piano-touch-native=1 piano-touch-pinch=1 piano-touch-rotate=1 '
         'piano-backlight=2 piano-backlight-native=1 erhai-backlight=2 '
-        'piano-power=2 piano-power-write=0 piano-power-wdog=0 piano-power-chgen=0 piano-rtc-store=0 '
+        'piano-power=2 piano-power-reverse-vbus=1 piano-rtc-store=0 '
         'piano-audio=10 piano-audio-spk=0 piano-audio-gain=210 piano-audio-miplay=0 piano-audio-mic-quad=0 '
         'piano-sensors=4 piano-sensors-rotate=1 piano-sensors-als=0 piano-sensors-extra=0 piano-sensors-amd=0 piano-sensors-persist=1 piano-sensors-accel-sample-time=1 '
+        'piano-camera=5 '
         'pstore-console=0x9cb00000 pstore-console-size=0x200000 '
         'stall-dump=120'
     )
@@ -1115,8 +1201,8 @@ def build_adt_and_pack(work_dir, kc_path, ramdisk_path, trust_path, now_epoch):
             str(adt_path),
             '--ram', '12g',
             '--identity', str(ident),
-            '--unique-chip-id', '0000000012998395',
-            '--hw-serial', '12998395',
+            '--unique-chip-id', os.environ.get('DEVICE_CHIP_ID', '0000000012345678'),
+            '--hw-serial', os.environ.get('DEVICE_SERIAL', '12345678'),
             '--vmm-present', '0',
             '--root-volume-uuid', sys_uuid,
             '--data',
@@ -1191,7 +1277,7 @@ int test_db(const void *p, size_t n, size_t *exp, int *pk) {{ return RamdiskLayo
                 'autoload = false\n'
                 '[[entry]]\n'
                 'id = "macos-full"\n'
-                'title = "macOS 27.3 (26C62) v6 (v0.16.0: TurnipMetal+OpenGL/CL+DualRing+LLCC+UFSBoost+TouchKB+BT+WiFiDTIM+KeyStore+ErhaiStatus1.1+Rotate120Hz)"\n'
+                'title = "macOS 27.3 (26C62) v6 (v1.1.0: TurnipMetal Metal4/RT/Mesh/MLX+OpenGL/CL+DPU/NightShift+TouchKB+ThermalHID+CameraDefault+OTG+XProtect)"\n'
                 'type = "xnu"\n'
                 'path = "Payloads/kernel.macho"\n'
                 'initrd = "Payloads/scratch-data.img"\n'

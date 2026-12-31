@@ -92,10 +92,11 @@ def make_piano_display_override(staging):
 
 
 def make_piano_persist_script(staging):
-    """Adapt image/erhai-persist.sh to name the machine Xiaomi Pad 8 Pro."""
+    """Adapt image/erhai-persist.sh to name the machine Xiaomi Pad 8 Pro (v0.16.0+ reads product-name from ADT)."""
     src = (ONEPLUS / 'image/erhai-persist.sh').read_text()
     adapted = src.replace('OnePlus Pad 2 Pro', 'Xiaomi Pad 8 Pro').replace('OnePlus-Pad-2-Pro', 'Xiaomi-Pad-8-Pro')
-    assert 'Xiaomi Pad 8 Pro' in adapted and 'OnePlus' not in adapted
+    assert 'OnePlus' not in adapted, 'Unexpected OnePlus reference left in erhai-persist.sh'
+    assert ('Xiaomi Pad 8 Pro' in adapted) or ('"product-name"' in adapted), 'Neither Xiaomi product name nor dynamic ADT product-name found'
     out = staging / 'piano-persist.sh'
     out.write_text(adapted)
     out.chmod(0o755)
@@ -147,8 +148,8 @@ def make_piano_recipe(staging):
         'accessibility_keyboard': True,
         'language': 'zh-Hans',
         'locale': 'zh_CN',
-        'reduce_transparency': True,
-        'reduce_motion': True,
+        'reduce_transparency': False,
+        'reduce_motion': False,
     }
 
     recipe = {
@@ -173,11 +174,14 @@ def main():
     print(f'macos partition : {MACOS_PART_MIB} MiB ({MACOS_PART_BYTES} bytes, {MACOS_PART_BYTES // 4096} 4K sectors)')
     print(f'logical disk    : {logical_mib} MiB ({logical_bytes} bytes, {logical_pages} 4K pages)')
 
-    # Verify Apple 26C62 member files exist
-    members = tomllib.loads((ONEPLUS / 'pins/apple.lock.toml').read_text())['member']
+    # Verify Apple 26C62 member files exist (pinned locally so upstream pins/apple.lock.toml bumps e.g. 26C91 do not break 26C62 rebuilds)
+    LOCAL_26C62 = {
+        'OS': '141-78788-086.dmg',
+        'Cryptex1,SystemOS': '141-78703-088.dmg',
+        'Cryptex1,AppOS': '141-78526-089.dmg',
+    }
     def image(comp):
-        m, = (x for x in members if x['component'] == comp and x['source'] == '26C62')
-        p = APPLE_CACHE / m.get('plain', m['file'])
+        p = APPLE_CACHE / LOCAL_26C62[comp]
         if not p.is_file():
             raise FileNotFoundError(f'Missing Apple 26C62 member for {comp}: {p}')
         return p
