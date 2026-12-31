@@ -12,7 +12,8 @@
   - `yzddmr6/onepluspad-2pro-macos` **`v1.1.0`** (`7e6ee045`)
   - `yzddmr6/TurnipMetal` **`39d81f482b9b9487c342f113470ca6cd59a47a90`**
   - `lenzhang/UniXNU-xiaomipad8pro` **`db63836`**
-- **分区约定**：仅刷写 **`p38 MACOS_ESP`**（1.00 GiB 4K FAT32，LBA `52633344..52895487`）；保留 `p39 macos`（43 GiB APFS `26C62`）不重装；**绝不触碰 `p1–p37` 与 `boot_a/b`**。
+- **分区约定**：支持单系统手动改分区双系统（`p35 MACOS_ESP` + `p36 macos`）或三系统（`p38 MACOS_ESP` + `p39 macos`）；升级驱动仅刷写 **`MACOS_ESP`**（1.00 GiB 4K FAT32），保留 `macos` APFS 系统卷不重装，**绝不触碰无关分区与 `boot_a/b`**。
+- **最新功能亮点（2027-01-01）**：已内置 `AppleSMC` 功耗修复（`PerfPowerServices` `0% CPU`、待机 `~2.2 W`）、PD 9V 快充满电流修复（Fixed 9V `14.1 W` / 净充 `+10.4 W`，PPS 最高 `22.5 W`）及 5 秒同步电池遥测。
 
 ---
 
@@ -53,6 +54,7 @@ fastboot getvar product        # 必须 piano
 fastboot getvar is-userspace   # 必须 no
 fastboot boot D:\macos\out\boot-piano-macos-26c62-full-ram.img
 ```
+> 进桌面后请依次核验显示/Liquid Glass、触控/按键/旋转、音频/Wi-Fi/蓝牙、OTG 热拔插、前后双摄，以及 **PD 9V 快充 + 状态栏 5 秒同步功耗（`PerfPowerServices` `~0% CPU`）**。
 
 ### 3.2 固化刷入 `MACOS_ESP`（推荐 Fastboot Sparse）
 ```powershell

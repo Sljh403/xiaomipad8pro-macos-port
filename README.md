@@ -8,9 +8,10 @@
 
 ---
 
-## 当前进展总览（2026-12-31）
+## 当前进展总览（2027-01-01）
 
-- **当前已固化真机主力版本**：**`v6-liquid-glass-v1.1.0`**（已通过 RAM 启动实机全项验收，并持久化刷入 `p38 MACOS_ESP`，搭配 3.15 MiB `boot-piano-macos-v6-esp-v4.img` 供「Piano 多系统」一键直进 macOS）
+- **当前最新验证版本**：**`v6-liquid-glass-v1.1.0`（含 PD 9V 快充 + `AppleSMC` 功耗 + 5 秒同步遥测修复）**
+  - 已通过 RAM 启动实机全项验收（含 USB 5V / PD 9V 满流实测），最新 `esp-piano-macos-v6.simg` 与 `manifest-v6.json` 已生成就绪；因 3.15 MiB `boot-piano-macos-v6-esp-v4.img`（SHA-256 `031904e8...`）未变动，已部署「Piano 多系统」的用户升级时**仅需重刷 `MACOS_ESP`**。
 - **上游同步基线**：
   - `yzddmr6/onepluspad-2pro-macos` **`v1.1.0`** (`7e6ee045`)
   - `yzddmr6/TurnipMetal` **`39d81f482b9b9487c342f113470ca6cd59a47a90`**
@@ -30,8 +31,12 @@
 - **前后双摄像头（CMIO SystemExtension）**：
   - 移植 **`PianoCamera`**（前摄 `OV32D40` + 后摄 `S5KJN1` + CSIPHY v2.4）与 DER 签名 **`PianoCameraExtension.systemextension`**。
   - 修复左右镜像、清晰度、Photo Booth 黑屏以及前置默认输入设备属性（默认前摄，可在菜单/视频软件内自由切换前/后摄，Photo Booth 与微信视频通话实测正常）。
+- **PD 9V 快充、`AppleSMC` 待机功耗与 5 秒同步电池遥测（已实机修复验证）**：
+  - **`AppleSMC` 桥接（消除 `PerfPowerServices` 100% CPU 空转）**：从上游 `onepluspad-2pro-macos` 移植解耦版 `AppleSMCBridge` 到 `PianoPower` 并发布 `AppleSMC` 服务；`PerfPowerServices` CPU 占用从 **`100%` 降至 `0.0%`**，CPU 温度从 **`77–101°C` 降至 `~34–40°C`**，亮屏待机整机功耗从 **`6.5–14.7 W` 降至 `~2.1–2.3 W`**（息屏 `~0.7–0.9 W`）。
+  - **PD 9V 快充与满电流修复**：开启 `-DPIANO_CHARGE_IMAGE_BUCK=1`、默认 `piano-power-hv=2`（9V PPS + 9V Fixed），修复无私有 `mipps-keys.bin` 时的 `mippsRequired` 死锁；`PianoMcaScan_v2.h` 增补 `raw_type == 12`（`PD_VERIFY`）；修复 UCSI 5 秒轮询触发 `notify_hold() -> cancelQueued()` 误删 `0x2005 (FCC) = 3200 mA` 写入的共振死锁（并补充 ASan+UBSan 宿主回归测试）。真机实测普通 Fixed 9V PD 头稳态 **`8.87 V × 1.594 A = 14.1 W`**（跑满小米 ADSP 对 Fixed 9V 签发的 `1.6 A / 14.4 W` 合约，电池净充 **`+10.3 ~ +10.4 W / +2370 mA`**、整机功耗 `~2.2 W`），支持 PPS 9V/11V 的快充头最高可拉至 **`9V / 2.5 A (22.5 W)`**。
+  - **USB 5V 起坡加速与 5 秒同步电量计采样**：缩短 5V/9V 下 HyperOS 4 无效 `0x2012` 观察窗（`10 s → 2 s`）并优化 5V 步进（`200 mA / 4 s`）；在 `PianoPower::stepPolicy()` 每次 5 秒策略周期同步读取双电芯电量计（`PackAgeMs` 从 `26 s` 降至 **`20–44 ms`**），彻底消除 `PowerTelemetryData` 混合 5 秒实时输入与 30 秒冻结电池数据导致状态栏 `SystemLoad` 虚涨、净功率“一会有一会没有”的现象。
 - **内置四扬声器与双麦克风**：
-  - `PianoAudio`（4× FS19xx 扬声器 `piano-audio-spk=0` + VA DMIC 双麦）+ `PianoPower`（ADSP 启动、HyperOS 4 MCA ABI 自动扫描适配 `PianoMcaScan_v2.h`、`PowerTelemetryData` 遥测）。
+  - `PianoAudio`（4× FS19xx 扬声器 `piano-audio-spk=0` + VA DMIC 双麦）+ `PianoPower`（ADSP 启动、HyperOS 4 MCA ABI 自动扫描适配 `PianoMcaScan_v2.h`、`AppleSMC` 桥接、`PowerTelemetryData` 实时遥测）。
 - **触控、屏幕键盘、双 IC 背光、温控与实体按键**：
   - `PianoTouch`（NT36532E 多点触控）+ `v1.1.0` 统一版 **`ErhaiTouchKeyboard.app`**（点输入框自动弹出）+ `system-settings`。
   - `PianoBacklight`（2× KTZ8866）、`Sm8750Thermal`（小米板级 8 路 PMIC ADC + 虚拟皮温 + `v1.1.0` **Thermal HID**）、`ErhaiButtons`（`v1.1.0` 支持 **电源键 + 音量下 截图组合键** 与随屏旋转自适应音量键）、`Sm8750Policy` + `piano-display-sleep` + `native-gop-display-vbl=1`（电源键秒息屏秒唤醒）。
@@ -39,8 +44,6 @@
   - Wi-Fi 7 & 蓝牙 5.4（WCN7860 `Sm8750Wifi` + `Sm8750Bluetooth` v1.1.0 秒开修复）、Iris VPU 3.5（`Sm8750Video`）、`EndpointSecurity` / XProtect、`ErhaiStatus` 状态栏工具、硬件 RTC（`sm8750-rtc-sdam-offset=0x72`）、USB 调试串口（`COM5` 内核日志 / `COM3` root shell / `COM4` HID / `en1` NCM）。
 
 ### 2. 已知未修复 / 搁置项
-- **PD 快充当前停留在 5V、电流爬升较慢且净充功率偏低（~1.8W）**（暂搁置，待后续实机抓包一并修复）：
-  - 代码层已定位根因：默认构建未包含小米私有 `mipps-keys.bin`（`PIANO_POWER_MIPPS_FILE=0`），但 `PianoPower::startCharger()` 仍默认 `o.mippsRequired = true`，导致 `ChargePolicy.c` 的 `strict_hv()` 持续触发 `PIANO_CHG_FALLBACK_AUTH` 禁止申请 9V，并退入 5V 100 mA/10s 软件步进；FCC 与实机状态待后续 COM3 现场日志确认后一并修复。
 - **Wi-Fi 吞吐偏低**（可连接日常上网，高速率与特定路由器稳定性待进一步优化）。
 - **USB-C 外接显示器（DP Alt-Mode）**：当前 `SM8750_DPU_EXTERNAL=0`，尚未移植小米 DP Alt-Mode 切路。
 - **90 Hz / 144 Hz 刷新率动态切换**：当前安全锁定 BOE 120 Hz。
@@ -80,7 +83,7 @@
 │   ├── compile_piano_dpu_v110.py           # v1.1.0 Sm8750Dpu + NativeGopDisplay（BOE 120Hz/Night Shift PCC/rotshot）
 │   ├── compile_piano_buttons_v110.py       # v1.1.0 ErhaiButtons（电源+音量下截图组合键 + 旋转自适应音量键）
 │   ├── compile-piano-thermal.py            # v1.1.0 Sm8750Thermal（8 路小米 PMIC ADC + 虚拟皮温 + Thermal HID）
-│   ├── compile-piano-power-audio.py        # PianoPower（OS4 MCA ABI + ReverseVbus 拔插修复）+ PianoAudio
+│   ├── compile-piano-power-audio.py        # PianoPower（OS4 MCA ABI + AppleSMC 桥接 + PD 9V 满流 + 5s 同步遥测 + ReverseVbus 修复）+ PianoAudio
 │   ├── compile-piano-usbhost.py            # Sm8750UsbHost（DIO4485 + 反向 5V 供电 + 427-slot xHCI ABI 校验）
 │   ├── compile-piano-dwc3.py               # Sm8750Dwc3（USB 调试设备端 + 非 Device 角色冷启动恢复）
 │   ├── compile-piano-camera.py             # PianoCamera（OV32D40 前摄 + S5KJN1 后摄 + CSIPHY v2.4）

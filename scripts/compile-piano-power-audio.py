@@ -986,6 +986,27 @@ def adapt_piano_mca(pp_src_dir, dst_pp_dir):
         '                                  has(McaType) ? m.value[McaType] : 0, c.rdo) &&',
         'ChargeLink.h OS4 pd_sink_ready',
     )
+    cl = replace_exact(
+        cl,
+        '    const bool pdBuckPlan = plan.cls == PIANO_CHG_C_PD || plan.cls == PIANO_CHG_C_PD_PPS;\n'
+        '    if (!v.cpBuckOwned && (m.source_aicl || (cfg.hv_caps && (handover || buckFixed || buckPps || pdBuckPlan || plan.fv_mv))) &&\n'
+        '        ((buckFixed && st.volt_want_value != 9000) || unsafeBuckWrites(m))) cancelQueued(m);',
+        '    const bool pdBuckPlan = plan.cls == PIANO_CHG_C_PD || plan.cls == PIANO_CHG_C_PD_PPS;\n'
+        '    const bool benignNotifyHold = st.notify_holds > 0 && plan.charge && plan.icl_ma == st.icl_set && !handover;\n'
+        '    if (!v.cpBuckOwned && !benignNotifyHold &&\n'
+        '        (m.source_aicl || (cfg.hv_caps && (handover || buckFixed || buckPps || pdBuckPlan || plan.fv_mv))) &&\n'
+        '        ((buckFixed && st.volt_want_value != 9000) || unsafeBuckWrites(m))) cancelQueued(m);',
+        'ChargeLink.h preserve queued FCC/ICL writes during benign UCSI notify_hold',
+    )
+    cl = replace_exact(
+        cl,
+        '        const int slot = piano_charge_write_slot(prop);\n'
+        '        if (slot >= 0) st.pending &= uint8_t(~(1u << slot));',
+        '        const int slot = piano_charge_write_slot(prop);\n'
+        '        if (slot >= 0) st.pending &= uint8_t(~(1u << slot));\n'
+        '        if (prop == PIANO_CHG_FCC) { st.fcc_full = 0; st.fcc_raise_ms = 0; }',
+        'ChargeLink.h clear fcc_full/fcc_raise_ms when unsent FCC write cancelled',
+    )
     (dst_pp_dir / 'ChargeLink.h').write_text(cl)
 
     # --- 4. Adapt ChargePumpMca.h (must live in dst_pp so #include "PianoMca.h" resolves to adapted header,
@@ -1022,8 +1043,8 @@ def adapt_piano_power_cpp(pp_src_dir, dst_pp_dir):
     pp = replace_exact(
         pp,
         '#include "PianoMca.h"',
-        '#include "PianoMca.h"\n#include "PianoMcaScan_v2.h"',
-        'PianoPower.cpp include PianoMcaScan_v2.h',
+        '#include "PianoMca.h"\n#include "PianoMcaScan_v2.h"\n#include "AppleSMCBridge.h"\n#include "SmcChargeLimit.h"',
+        'PianoPower.cpp include PianoMcaScan_v2.h + AppleSMCBridge',
     )
     pp = replace_exact(
         pp,
@@ -1082,6 +1103,85 @@ def adapt_piano_power_cpp(pp_src_dir, dst_pp_dir):
         'struct McaScanTextBufs { char props[256], tailRc[192], pdoRaw[512], pdos[256]; };\n'
         'McaScanTextBufs gMcaScanText{};',
         'PianoPower.cpp gMcaScan globals',
+    )
+
+    # 2b. Default piano-power-hv=2 (9V PPS + 9V Fixed) and guard mippsRequired on actual loaded keys
+    pp = replace_exact(
+        pp,
+        '  gArgs.hv = bootArg("piano-power-hv", chargeimage::defaults.hv);',
+        '  gArgs.hv = bootArg("piano-power-hv", 2);',
+        'PianoPower.cpp default hv=2 (9V PPS + 9V Fixed)',
+    )
+    pp = replace_exact(
+        pp,
+        '    o.mippsRequired = gArgs.mipps || gArgs.cpAuto;',
+        '    o.mippsRequired = (gArgs.mipps && gMippsKeys.count > 0) || gArgs.cpAuto;',
+        'PianoPower.cpp mippsRequired only when MiPPS keys loaded',
+    )
+
+    # 2c. Publish AppleSMC endpoint (fixes PerfPowerServices 100% CPU spin #325 + wires CHLS charge limit)
+    smc_globals = (
+        'PianoPower *gSmcOwner = nullptr;\n'
+        'uint64_t gSmcChargeState = 0;\n'
+        'uint8_t gSmcChargeFlags = 0;\n'
+        '\n'
+        'extern "C" uint64_t erhai_power_charge_state(void) {\n'
+        '  return __atomic_load_n(&gSmcChargeState, __ATOMIC_RELAXED);\n'
+        '}\n'
+        '\n'
+        'extern "C" bool erhai_power_set_smc_charge_limit(unsigned percent, uint8_t flags) {\n'
+        '  PianoPower *owner = __atomic_load_n(&gSmcOwner, __ATOMIC_ACQUIRE);\n'
+        '  if (!owner) return false;\n'
+        '  const uint32_t raw = (percent == 0u || percent == 100u) ? 0u : percent;\n'
+        '  if (owner->queueShipLimitFromSmc(raw) != kIOReturnSuccess) return false;\n'
+        '  __atomic_store_n(&gSmcChargeFlags, flags, __ATOMIC_RELAXED);\n'
+        '  __atomic_store_n(&gSmcChargeState, erhaipower::packSmcChargeState(raw, flags), __ATOMIC_RELAXED);\n'
+        '  return true;\n'
+        '}\n'
+        '\n'
+        'OSDefineMetaClassAndStructors(PianoPower, IOService)'
+    )
+    pp = replace_exact(
+        pp,
+        '  IOReturn queueShipLimit(uint32_t raw);',
+        'public:\n'
+        '  IOReturn queueShipLimitFromSmc(uint32_t raw) {\n'
+        '    if (!fPolicyOn || !fConfigLock || !gArgs.write) return kIOReturnUnsupported;\n'
+        '    return queueShipLimit(raw);\n'
+        '  }\n'
+        'private:\n'
+        '  IOReturn queueShipLimit(uint32_t raw);',
+        'PianoPower.cpp expose queueShipLimitFromSmc',
+    )
+    pp = replace_exact(
+        pp,
+        'OSDefineMetaClassAndStructors(PianoPower, IOService)',
+        smc_globals,
+        'PianoPower.cpp AppleSMC C bridge hooks',
+    )
+    pp = replace_exact(
+        pp,
+        '  setProperty("PianoShipLimitEnabled", enabled ? 1u : 0u, 32);\n'
+        '  setProperty("PianoShipLimitStop", stop, 32);\n'
+        '  setProperty("PianoShipLimitHold", hold ? 1u : 0u, 32);',
+        '  setProperty("PianoShipLimitEnabled", enabled ? 1u : 0u, 32);\n'
+        '  setProperty("PianoShipLimitStop", stop, 32);\n'
+        '  setProperty("PianoShipLimitHold", hold ? 1u : 0u, 32);\n'
+        '  const uint8_t smcFlags = __atomic_load_n(&gSmcChargeFlags, __ATOMIC_RELAXED);\n'
+        '  __atomic_store_n(&gSmcChargeState, erhaipower::packSmcChargeState(enabled ? stop : 0u, smcFlags), __ATOMIC_RELAXED);',
+        'PianoPower.cpp sync gSmcChargeState in shipLimitSet',
+    )
+    pp = replace_exact(
+        pp,
+        '    probeSpmi();\n    registerService();\n    return true;',
+        '    probeSpmi();\n    registerService();\n    __atomic_store_n(&gSmcOwner, this, __ATOMIC_RELEASE);\n    erhai_smc_start(this);\n    return true;',
+        'PianoPower.cpp publish AppleSMC in level-0 start',
+    )
+    pp = replace_exact(
+        pp,
+        '  thread_deallocate(t);\n  registerService();',
+        '  thread_deallocate(t);\n  registerService();\n  __atomic_store_n(&gSmcOwner, this, __ATOMIC_RELEASE);\n  if (erhai_smc_start(this))\n    note("smc: AppleSMC endpoint published (CHLS + libSMC/PerfPowerServices)");\n  else\n    note("smc: AppleSMC endpoint not published");',
+        'PianoPower.cpp publish AppleSMC in start',
     )
 
     # 3. Parse piano-power-mca-scan (default 1)
@@ -1471,6 +1571,23 @@ void PianoPower::serviceMca(uint64_t now)"""
     )
     pp = replace_exact(pp, pp_old, pp_new, 'PianoPower.cpp PowerTelemetryData')
 
+    # 12. Sample battery gauges in sync with each 5s MCA policy decision so PowerTelemetryData
+    #     (BatteryPower vs SystemPowerIn vs SystemLoad) never mixes live 5s VBUS/IBUS with 30s-stale packs.
+    sync_old = '    if (!fHandover.active() && !fShutdownSeen) sampleSafety(now);'
+    sync_new = (
+        '    if (!fHandover.active() && !fShutdownSeen) {\n'
+        '      sampleSafety(now);\n'
+        '      if (fGauges && !fSleepReports.quiet && (!fPackMs || now < fPackMs || now - fPackMs >= 2000)) {\n'
+        '        sampleGauges(gArgs.psFields);\n'
+        '        now = nowMs();\n'
+        '        v.nowMs = now;\n'
+        '        v.packsFresh = fPackMs && now >= fPackMs && now - fPackMs <= 45000;\n'
+        '        v.packsMs = fPackMs;\n'
+        '      }\n'
+        '    }'
+    )
+    pp = replace_exact(pp, sync_old, sync_new, 'PianoPower.cpp 5s synchronized gauge sampling')
+
     (dst_pp_dir / 'PianoPower.cpp').write_text(pp)
 
 
@@ -1607,6 +1724,68 @@ def stage_adapters():
     )
     (dst_pp / 'ReverseVbus.h').write_text(rv_src)
 
+    # Stage AppleSMCBridge (from onepluspad-2pro-macos) without pulling OnePlus board headers
+    smc_hdr = (ONEPLUS / 'drivers/soc/power/SmcChargeLimit.h').read_text()
+    smc_hdr = replace_exact(
+        smc_hdr,
+        '#include "ChargeModel.h"',
+        '// Board-agnostic validLimit (0 or 55..100; 0/100 = unlimited)',
+        'SmcChargeLimit.h decouple ChargeModel.h',
+    )
+    smc_hdr = replace_exact(
+        smc_hdr,
+        'inline bool validSmcChargeLimit(unsigned percent) { return ChargeModel::validLimit(percent); }',
+        'inline bool validSmcChargeLimit(unsigned percent) { return percent == 0 || (percent >= 55 && percent <= 100); }',
+        'SmcChargeLimit.h inline validSmcChargeLimit',
+    )
+    (dst_pp / 'SmcChargeLimit.h').write_text(smc_hdr)
+    shutil.copyfile(ONEPLUS / 'drivers/soc/power/AppleSMCBridge.h', dst_pp / 'AppleSMCBridge.h')
+    shutil.copyfile(ONEPLUS / 'drivers/soc/power/AppleSMCBridge.cpp', dst_pp / 'AppleSMCBridge.cpp')
+
+    # Stage ChargePolicy.c:
+    # - Raise 9V Fixed PD ceiling to 2500 mA (22.5 W, still thermal-capped by hv_thermal_cap to 1600 mA if warm/no-conn)
+    # - Speed up 5V software fine ramp: 200 mA every 4 s / 1 decision (~40 s to 2.5 A instead of 10+ min; keeps sag guards)
+    cp_src = (pp_src_dir / 'ChargePolicy.c').read_text()
+    cp_src = replace_exact(
+        cp_src,
+        '#define RAMP_HOLD_MS 10000u      /* a step taken is held this long, */\n'
+        '#define RAMP_HOLD_DECISIONS 2    /* and this many decisions (a charger cycle read under it), before the next */\n'
+        '#define RAMP_UP_MV 4650          /* the bus under a step must read this much for the next (the sag rule\x27s 4.5 V plus headroom) */\n'
+        '#define RAMP_BC12_MA 1500u       /* up to here without a connector reading: BC 1.2\x27s CDP/DCP current and the 1.5 A Rp, as the DCP row */\n'
+        '#define RAMP_FINE_MA 100u        /* software AICL steps, including below the BC1.2 starting vote */',
+        '#define RAMP_HOLD_MS 4000u       /* a step taken is held this long (faster 5V ramp with sag guards intact), */\n'
+        '#define RAMP_HOLD_DECISIONS 1    /* and this many decisions (a charger cycle read under it), before the next */\n'
+        '#define RAMP_UP_MV 4650          /* the bus under a step must read this much for the next (the sag rule\x27s 4.5 V plus headroom) */\n'
+        '#define RAMP_BC12_MA 1500u       /* up to here without a connector reading: BC 1.2\x27s CDP/DCP current and the 1.5 A Rp, as the DCP row */\n'
+        '#define RAMP_FINE_MA 200u        /* software AICL steps (200 mA/4s -> ~40 s to 2.5 A instead of 10+ min) */',
+        'ChargePolicy.c faster 5V software ramp',
+    )
+    cp_src = replace_exact(
+        cp_src,
+        '    const uint32_t ceiling = cls == PIANO_CHG_C_PD ? 1600u : cls == PIANO_CHG_C_PD_PPS ? 2500u : 0u;',
+        '    const uint32_t ceiling = (cls == PIANO_CHG_C_PD || cls == PIANO_CHG_C_PD_PPS) ? 2500u : 0u;',
+        'ChargePolicy.c 9V Fixed PD 2500 mA ceiling (thermal-guarded)',
+    )
+    cp_src = replace_exact(
+        cp_src,
+        '    const uint32_t fixed9_cap = stock_pd(c) ? HV_PD_ROW_MA : pd_buck ? PIANO_CHG_ICL_ABS_MAX : 5000u;',
+        '    const uint32_t fixed9_cap = (stock_pd(c) || pd_buck) ? PIANO_CHG_ICL_ABS_MAX : 5000u;',
+        'ChargePolicy.c strict_hv fixed9_cap 2500 mA',
+    )
+    cp_src = replace_exact(
+        cp_src,
+        '                s->hv_aicl_deadline_ms = now + AICL_WATCH_MS;',
+        '                s->hv_aicl_deadline_ms = now + 2000u;',
+        'ChargePolicy.c 9V AICL watch 2s (0x2012 reads 0 on HyperOS 4)',
+    )
+    cp_src = replace_exact(
+        cp_src,
+        '            if (s->tries[enable] < TRIES && (!s->aicl_enabled || now < s->pending_ms[enable] + AICL_WATCH_MS))',
+        '            if (s->tries[enable] < TRIES && (!s->aicl_enabled || now < s->pending_ms[enable] + 2000u))',
+        'ChargePolicy.c 5V AICL watch 2s (0x2012 reads 0 on HyperOS 4)',
+    )
+    (dst_pp / 'ChargePolicy.c').write_text(cp_src)
+
     # PianoMca.h, PianoMca.c, ChargeLink.h, PianoMcaScan_v2.h (HyperOS 3/4 ABI)
     adapt_piano_mca(pp_src_dir, dst_pp)
 
@@ -1718,6 +1897,7 @@ MCA_OS4_HOST_TEST_CPP = r"""// Host unit tests (ASan + UBSan) for adapted PianoM
 #include "PianoMcaScan_v2.h"
 #include "ChargeLink.h"
 #include "ReverseVbus.h"
+#include "SmcChargeLimit.h"
 
 static int fails = 0;
 #define CHECK(cond) do { if (!(cond)) { std::printf("FAIL L%d: %s\n", __LINE__, #cond); ++fails; } } while (0)
@@ -2026,9 +2206,70 @@ static void testReverseVbusReplug() {
     CHECK(!rv.permits());
 }
 
+static void testAppleSmcAndFastCharging() {
+    // 1. AppleSMC GET_KEY_FROM_INDEX returns 0xb8 (zero keys -> kills PerfPowerServices #325 spin!)
+    erhaipower::SmcKeyData in{}, out{};
+    in.data8 = erhaipower::kSmcCmdGetKeyFromIndex;
+    in.data32 = 0;
+    auto r = erhaipower::smcCall(in, 0, 0, out);
+    CHECK(r.status == erhaipower::SmcCallStatus::Ok);
+    CHECK(out.result == erhaipower::kSmcResultKeyIndexOutOfBounds);
+
+    // 2. Both 0x50 (powerd) and 0xa8 (libSMC/PerfPowerServices) sizes accepted on selector 2
+    uint8_t inBuf[erhaipower::kSmcKeyDataV2Bytes]{}, outBuf[erhaipower::kSmcKeyDataV2Bytes]{};
+    std::memcpy(inBuf, &in, sizeof(in));
+    erhaipower::SmcEndpointArgs a{};
+    a.selector = 2; a.input = inBuf; a.inputSize = sizeof(inBuf);
+    a.output = outBuf; a.outputSize = sizeof(outBuf); a.active = true;
+    auto er = erhaipower::smcEndpointCall(a, 80, 1);
+    CHECK(er.status == erhaipower::SmcCallStatus::Ok && er.outputSize == erhaipower::kSmcKeyDataV2Bytes);
+    std::memcpy(&out, outBuf, sizeof(out));
+    CHECK(out.result == erhaipower::kSmcResultKeyIndexOutOfBounds);
+
+    // 3. CHLS write 80% accepted & read-back returns 80%
+    in = {}; in.key = erhaipower::kSmcKeyChls; in.data8 = erhaipower::kSmcCmdWriteBytes;
+    in.dataSize = 2; in.bytes[0] = 80; in.bytes[1] = 2;
+    r = erhaipower::smcCall(in, 0, 0, out);
+    CHECK(r.status == erhaipower::SmcCallStatus::Ok && r.apply && r.value.limit == 80 && r.value.flags == 2);
+    in.data8 = erhaipower::kSmcCmdReadBytes;
+    r = erhaipower::smcCall(in, 80, 2, out);
+    CHECK(r.status == erhaipower::SmcCallStatus::Ok && out.result == erhaipower::kSmcResultOk);
+    CHECK(out.bytes[0] == 80 && out.bytes[1] == 2);
+
+    // 4. PianoMcaScan_v2 admits raw_type == 12 (PIANO_MCA_TYPE_PD_VERIFY) on OS4
+    CHECK(piano_mca_pd_sink_ready(PIANO_MCA_ABI_OS4, 1, 0, 3, 12, 0) == 1);
+
+    // 5. ChargePolicy 9V Fixed PD ceiling is 2500 mA (22.5 W) when cool
+    CHECK(piano_charge_icl_9v(PIANO_CHG_C_PD, 3000) == 2500);
+    CHECK(piano_charge_icl_9v(PIANO_CHG_C_PD, 2000) == 2000);
+    CHECK(piano_charge_icl_9v(PIANO_CHG_C_PD_PPS, 3000) == 2500);
+
+    // 6. cancelQueued() on unsent PIANO_CHG_FCC must reset fcc_full & fcc_raise_ms (prevents 100 mA resonant deadlock!)
+    PianoMca m{};
+    piano_mca_init(&m, 1, 1);
+    piano_mca_link(&m, 1);
+    m.board_done = 7;
+    m.fast_buck = 1;
+    pianopower::ChargeLink link;
+    pianopower::LinkOptions opts{};
+    opts.strictContract = true; opts.sourceMax = true; opts.hv = 2; opts.hvOrder = true;
+    opts.hvCaps = true; opts.stockTable = true; opts.hvParity = true; opts.mippsRequired = false;
+    link.configure(m, opts);
+    link.st.fcc_set = 100;
+    link.st.fcc_full = 3200;
+    link.st.fcc_raise_ms = 500000;
+    link.st.pending = (1u << PIANO_CHG_S_FCC);
+    CHECK(piano_mca_queue(&m, PIANO_CHG_FCC, 3200u, 4) == 0);
+    link.cancelQueued(m);
+    CHECK(m.queued == 0);
+    CHECK((link.st.pending & (1u << PIANO_CHG_S_FCC)) == 0);
+    CHECK(link.st.fcc_full == 0 && link.st.fcc_raise_ms == 0);
+}
+
 int main() {
     testOs4ScanAndWireTranslation();
     testReverseVbusReplug();
+    testAppleSmcAndFastCharging();
     if (fails) {
         std::printf("FAILED %d checks\n", fails);
         return 1;
@@ -2056,7 +2297,7 @@ def run_host_tests(src_root):
         '-I', PX / 'package/include',
         tfile,
         src_root / 'PianoPower/PianoMca.c',
-        pp / 'ChargePolicy.c',
+        src_root / 'PianoPower/ChargePolicy.c',
         pp / 'ChargePumpSession.c',
         '-o', tbin,
     ])
@@ -2196,11 +2437,12 @@ def main():
         src_root / 'PianoPower/PianoPower.cpp',
         pp / 'PianoAdsp.cpp',
         src_root / 'PianoPower/PianoBattery.cpp',
+        src_root / 'PianoPower/AppleSMCBridge.cpp',
         pp / 'PianoUsbcRelay.cpp',
         bridge_cpp,
         glue,
         src_root / 'PianoPower/PianoMca.c',
-        pp / 'ChargePolicy.c',
+        src_root / 'PianoPower/ChargePolicy.c',
         pp / 'ChargePumpSession.c',
         pp / 'PianoQrtr.c',
         pp / 'PianoAdspFirmware.c',
@@ -2226,6 +2468,7 @@ def main():
             src_root / 'PianoPower', pp, PX / 'package/common', gen_dir, PX / 'package',
             ONEPLUS / 'drivers/common/include', ONEPLUS / 'drivers/soc/power',
         ],
+        extra_def=['PIANO_CHARGE_IMAGE_BUCK=1'],
     )
     r = run([
         sys.executable, PX / 'tooling/k27/check-kext-imports.py', pp_objs, KERNEL,

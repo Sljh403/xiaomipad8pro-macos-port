@@ -1,6 +1,6 @@
 # Xiaomi Pad 8 Pro (`piano`) 原生 macOS 27.3 移植项目交接报告
 
-> **更新时间**：2026-12-31  
+> **更新时间**：2027-01-01  
 > **目标设备**：Xiaomi Pad 8 Pro (`piano`) / SM8750 (SM8750P) / 12 GB RAM + 256 GB UFS / BOE 屏幕 (`gpio100=1`, `3200×2136`, NT36532E FW `v0x13`)  
 > **系统布局**：ColorOS (port) + KernelSU（「Piano 多系统」模块）+ WOA Windows + 原生 macOS 27.3 (`26C62` + Liquid Glass + 自动登录) 三系统共存
 
@@ -13,7 +13,8 @@
 | **`v4g` / `v4h`** | 早期持久化基线 | 触控、双 IC 背光、电源键秒息屏秒唤醒（`native-gop-display-vbl=1`）、`PianoPower` + `PianoAudio` 四扬声器与双麦 |
 | **`v5e` / `v5f-r2`** | 中期稳定基线 | Adreno 830 零拷贝送显、活动监视器 GPU 统计、`PianoSensors` 四向自动旋转 + 120 Hz 过渡动画、`timeout = 0` |
 | **`v6 (v0.16.0)`** | 过渡里程碑 | 同步上游 `v0.16.0`、开启 Liquid Glass 液态玻璃、适配 HyperOS 4 MCA ABI 扫描、移植 USB-C OTG（含热拔插修复）与前后双摄像头（`PianoCamera` + `PianoCameraExtension`） |
-| **`v6-liquid-glass-v1.1.0`** | **当前持久化主力版本（已刷入 `p38 MACOS_ESP` 并实机验收通过）** | 完整同步上游 `onepluspad-2pro-macos` **`v1.1.0` (`7e6ee045`)** + **`TurnipMetal` (`39d81f48`)**：Metal 4 / Ray Tracing / Mesh Shaders / 8×8 SIMD MLX / WebGPU / OpenGL/CL、Night Shift PCC 色温、Thermal HID、电源+音量下截图、`EndpointSecurity`/XProtect、统一 `ErhaiTouchKeyboard`、`system-settings`，并完整保留全部 Xiaomi Pad 8 Pro 修复（Liquid Glass、OTG 热拔插、前后双摄、120 Hz 旋转过渡动画、四扬声器+双麦） |
+| **`v6-liquid-glass-v1.1.0`** | 持久化主力基线（`p38 MACOS_ESP`） | 完整同步上游 `onepluspad-2pro-macos` **`v1.1.0` (`7e6ee045`)** + **`TurnipMetal` (`39d81f48`)**：Metal 4 / Ray Tracing / Mesh Shaders / 8×8 SIMD MLX / WebGPU / OpenGL/CL、Night Shift PCC 色温、Thermal HID、电源+音量下截图、`EndpointSecurity`/XProtect、统一 `ErhaiTouchKeyboard`、`system-settings`，并完整保留全部 Xiaomi Pad 8 Pro 修复（Liquid Glass、OTG 热拔插、前后双摄、120 Hz 旋转过渡动画、四扬声器+双麦） |
+| **`v6-liquid-glass-v1.1.0`（充电与功耗修复）** | **最新验证版本（RAM 实机全项通过，`esp-piano-macos-v6.simg` 已产出待刷入 `MACOS_ESP`）** | 移植 `AppleSMCBridge` 消除 `PerfPowerServices` 100% CPU 满载（待机 `~2.2 W` / 温度 `34–40°C`）；修复 PD 9V `mippsRequired` 死锁与 UCSI 5s 轮询共振取消 `0x2005 (FCC) = 3200 mA`（Fixed 9V 实测 `14.1 W` / 净充 `+10.4 W`，PPS 最高 `22.5 W`）；`stepPolicy()` 5 秒同步采样双电芯电量计彻底消除 30 秒冻结遥测漂移 |
 
 ---
 
@@ -37,22 +38,22 @@
    - **`Sm8750Dpu` / `NativeGopDisplay` (`compile_piano_dpu_v110.py`)**：BOE 120 Hz + Night Shift/PCC（`sm8750-dpu-pcc=1`、`native-gop-display-night-shift=1`）+ `rotshot` + `gColdConfigured=0`。
    - **`ErhaiButtons` (`compile_piano_buttons_v110.py`)**：兼容小米键位（与一加相反）、支持 `v1.1.0` 电源+音量下组合截图与随屏旋转自适应音量键。
    - **`Sm8750Thermal` (`compile-piano-thermal.py`)**：整合小米 8 路 PMIC ADC 板级温度 + 虚拟皮温 + `v1.1.0` `Sm8750ThermalHidService`（326-slot vtable 校验）。
-   - **`PianoPower` / `PianoAudio` (`compile-piano-power-audio.py`)**：HyperOS 3/4 MCA ABI 自动扫描（`PianoMcaScan_v2.h`）、`v1.1.0` 4 参数 `UsbcPresence::next` 适配、`ReverseVbus` 隔离态拔插重武装修复、`PowerTelemetryData` 发布。
+   - **`PianoPower` / `PianoAudio` (`compile-piano-power-audio.py`)**：HyperOS 3/4 MCA ABI 自动扫描（`PianoMcaScan_v2.h`，含 `raw_type == 12`）、`AppleSMCBridge` 移植（解耦 `SmcChargeLimit.h` 并挂载 `AppleSMC`）、`PIANO_CHARGE_IMAGE_BUCK=1` + 默认 `piano-power-hv=2` + `mippsRequired` 守卫、`ChargeLink.h` 保护良性 UCSI 轮询队列并在取消未发 FCC 时清零 `fcc_full / fcc_raise_ms`（附 ASan+UBSan 宿主回归测试）、`stepPolicy()` 5 秒同步采样双电芯电量计、`v1.1.0` 4 参数 `UsbcPresence::next` 适配、`ReverseVbus` 隔离态拔插重武装修复。
    - **`Sm8750UsbHost` / `Sm8750Dwc3` (`compile-piano-usbhost.py` / `compile-piano-dwc3.py`)**：DIO4485 切路 + SC8541 反向 5V 供电租约 + `Sm8750XhciHost` 427-slot ABI 校验 + 15 路 IR0 中断路由。
    - **`PianoCamera` / `PianoCameraExtension` (`compile-piano-camera.py` / `compile-piano-camera-extension.py`)**：`OV32D40` 前摄（默认输入设备）+ `S5KJN1` 后摄（可切换），DER/CodeDirectory 签名校验通过。
 2. **离线门禁与真机验收**：
    - `KC VERIFY OK`（124 条目 / 25 原生 kext / 109.56 MiB / 11 vtable 0 异常 / 505 段 0 重叠）、TrustCache 20 Mach-O 0 未签名、`DarwinBoot 0007 PASS`、`check-ram-window.py PASS`、Sparse 往返 SHA-256 校验通过。
-   - RAM 启动实机验证全项通过后，仅刷入 `p38 MACOS_ESP`（`esp-piano-macos-v6.simg`，SHA-256 `4da296e0...`），同步交付 3.15 MiB `boot-piano-macos-v6-esp-v4.img` 供「Piano 多系统」使用。
+   - 最新充电与功耗修复版 RAM 镜像（`sha256=be319e61...fc9f9d`）实机验收全部通过：`AppleSMC` 注册并服务 `powerd`/`PerfPowerServices`（`0.0% CPU`），PD Fixed 9V 实测 `8.87 V × 1.594 A = 14.1 W` / 电池净充 `+10.4 W (+2370 mA)` / 整机 `~2.2 W`，5 秒同步电量计 `PackAgeMs = 20–44 ms`；最新持久化稀疏镜像 `esp-piano-macos-v6.simg`（`sha256=79518b5f...303`）与 `manifest-v6.json` 已生成，`boot-piano-macos-v6-esp-v4.img`（`sha256=031904e8...`）保持不变。
 
 ---
 
-## 4. 待修问题备忘（当前搁置）
+## 4. 充电与功耗根因修复记录（2027-01-01 已解决）
 
-### PD 快充停留在 5V、电流爬升慢且净充约 1.8W
-- **代码层已定位 2 个确凿根因**：
-  1. `ChargeImageDefaults.h` 默认 `mipps = 1` 且 `PianoPower.cpp` 设置 `o.mippsRequired = gArgs.mipps || gArgs.cpAuto`，但当前无小米私有 `mipps-keys.bin`（`PIANO_POWER_MIPPS_FILE = 0`，`gMippsKeys.count = 0`），`serviceMipps()` 直接返回，既不置位 `PIANO_CHG_IN_PD_AUTH` 也不置位 `PIANO_CHG_IN_PD_STANDARD`，导致 `ChargePolicy.c` `strict_hv()` 每次均命中 `PIANO_CHG_FALLBACK_AUTH`，永久锁死 5V。
-  2. 停留在 5V PD 后触发 `source_icl()`：起步压回 500 mA，尝试硬件 AICL（`0x2012=1`）超时/失败后退入 `ramp(..., fine=1)`，每 10~15 秒仅涨 100 mA。
-- **后续恢复排查动作**：插 PD 充电器 20–30 秒后通过 COM3 抓取 `ioreg -rn PianoPower -w0`、`AppleSmartBattery`、`Sm8750Thermal` 与 `dmesg`，确认 `Fallback` / `FVRaw` / `AppliedFCC` / `Pack0MA+Pack1MA` / `McaScanAbi`，修复 `o.mippsRequired = (gArgs.mipps && gMippsKeys.count > 0)` 并根据现场数据一并解决 1.8W 净充限制与 9V PD/PPS 策略。
+1. **`PerfPowerServices` 100% CPU 空转（待机 6.5–14.7 W / 77–101°C）**：因未发布 `AppleSMC`，`PLSMCMetricsAgent` 在 `SMCGetKeyFromIndex` 死循环；移植 `AppleSMCBridge` 后立即降至 `0.0% CPU`、`34–40°C`、`~2.2 W` 亮屏待机。
+2. **PD 锁 5V 与 9V 下 `FCC=100 mA` 共振死锁**：
+   - 修复 `o.mippsRequired = (gArgs.mipps && gMippsKeys.count > 0) || gArgs.cpAuto` 并启用 `PIANO_CHARGE_IMAGE_BUCK=1` + `piano-power-hv=2`，解锁 9V 申请；
+   - 修复 9V 升压后 `0x2005 (FCC) = 3200 mA` 入队后 18 ms 内被 5 秒周期 UCSI 状态查询触发 `notify_hold() -> unsafeBuckWrites() -> cancelQueued()` 删除且不复位 `fcc_full / fcc_raise_ms` 的共振死锁；缩短 5V/9V `0x2012` 观察窗至 `2 s`。
+3. **USB/PD 状态栏“净功率固定、一会有一会没有”**：`stepPolicy()` 每 5 秒刷新 `SystemPowerIn` 却混用 30 秒才采样一次的 `fPack`（`BatteryPower`）；改为每次 5 秒策略周期同步执行 `sampleGauges()` 并更新 `now / packsMs` 后，`PackAgeMs` 稳定在 `20–44 ms`，三项功率读数完全同步。
 
 ---
 

@@ -247,8 +247,9 @@ python3 compile-piano-touch-backlight.py
 # 2. 温控与板级热敏电阻 (Sm8750Thermal + Thermal HID + 虚拟皮温 + PianoBoardTemps ABI)
 python3 compile-piano-thermal.py
 
-# 3. 电源/电池 (PianoPower: HyperOS 4 MCA ABI + ReverseVbus 拔插修复 + PowerTelemetryData)
-#    与 音频 (PianoAudio: 4x FS19xx 扬声器 + VA DMIC 双麦)
+# 3. 电源/电池 (PianoPower: HyperOS 4 MCA ABI + AppleSMC 桥接消除 PerfPowerServices 满载
+#    + PD 9V 满电流修复 + 5s 同步电量计遥测 + ReverseVbus 拔插修复) 与 音频 (PianoAudio: 4x FS19xx + 双麦)
+#    注: 需先完成 3.1 节拉取 onepluspad-2pro-macos v1.1.0，脚本会自动暂存 AppleSMCBridge 源码并跑 ASan+UBSan 单测
 python3 compile-piano-power-audio.py
 
 # 4. 传感器 (PianoSensors: ADSP SSC 自动旋转 + 光感)
@@ -338,6 +339,10 @@ fastboot boot D:\macos\out\boot-piano-macos-26c62-full-ram.img
 4. **音频与无线**：四扬声器外放 + 双麦录音正常；Wi-Fi 与蓝牙可连接。
 5. **USB-C OTG / 扩展坞**：插入 Type-C 扩展坞后键鼠（有线/2.4G）与 U 盘均能识别，且**拔下重插后仍能稳定二次识别**。
 6. **前后双摄**：打开 Photo Booth / 微信视频，默认前置摄像头画面方向与清晰度正常，且可在应用「摄像头」菜单中自由切换前/后摄。
+7. **充电、待机功耗与状态栏遥测**：
+   - 打开「活动监视器」确认 `PerfPowerServices` CPU 占用为 **`~0%`**（不再 100% 空转），亮屏静置时 `ErhaiStatus` 状态栏整机功耗约 **`2.0–2.5 W`**；
+   - **USB 5V**：插电脑 USB 约 40 秒内爬升至端口上限，输入功率、电池净充功率与整机功耗每 **5 秒** 同步刷新（不再出现 30 秒卡住不动导致整机功耗随输入虚涨）；
+   - **PD 9V 快充**：插 PD 充电器约 **5–10 秒** 升至 `~9 V` 并拉满电流（普通 Fixed 9V 约 **`14 W` / 净充 `~10.4 W`**；PPS 9V/11V 最高 **`22.5 W`**）。
 
 ---
 
@@ -452,8 +457,16 @@ $sp.Close()
    - 系统默认输入设备为前置摄像头（`OV32D40`），后置为 `S5KJN1`。在 Photo Booth 顶部菜单栏点击「摄像头」或在微信视频设置中直接切换即可（Photo Booth 预览窗口本身可能因应用层逻辑不显示悬浮切镜按钮，属 macOS 原生应用特性，从菜单栏切换完全正常）。
 2. **USB-C 扩展坞热拔插失灵？**
    - 本 `v6 (v1.1.0)` 已内置 `ReverseVbus.h` + `PianoPower.cpp` 的隔离态重武装补丁，拔下重插即可重新上电识别；若个别高功耗扩展坞触发保护，拔出等待 2 秒后重插即可。
-3. **当前已知待修：PD 快充锁 5V / 电流爬升慢 / 净充偏低（~1.8W）**
-   - 代码层已定位主要根因为默认编译 `PIANO_POWER_MIPPS_FILE=0`（无私有密钥）但 `o.mippsRequired` 仍为 `true`，导致 `ChargePolicy.c` 的 `strict_hv()` 命中 `PIANO_CHG_FALLBACK_AUTH` 禁止申请 9V，并退入 5V 100 mA/10s 软件步进。该问题已登记在待修列表，后续将在实机抓包验证后随充电补丁一并更新。
+3. **PD 快充功率、USB 冷启动初期与电量计遥测说明**
+   - **Fixed 9V（~14 W）与 PPS 9V（最高 22.5 W）区别**：当前已默认开启 `piano-power-hv=2` 并解除 `mippsRequired` 与 UCSI 轮询取消 `FCC=3200 mA` 的死锁。对仅广播固定 9V PDO 的普通 PD 充电器，小米 ADSP 固件按 `1.6 A` 签发合约（实测稳态 `8.87 V × 1.594 A = 14.1 W`，电池净充 `~10.4 W`）；使用支持 **PD PPS 9V/11V** 的快充头最高可拉至 `9V / 2.5 A (22.5 W)`。
+   - **USB 5V 冷启动前 ~2 分钟**：刚冷启动进入 macOS 时，系统后台初始化功耗偏高且小米 PMIC 存在硬件冷启动充电锁存（电池电流暂为 `0 mA`），开机约 2 分钟后 `PianoPower` 会自动触发 `kick`（`0x2003 = 0 → 1`）解锁恢复正常快充；电量超过 85%（5V 浮充 `4.40 V`，9V 浮充 `4.48 V`）后进入恒压涓流段属锂电池正常保护。
+   - **COM3 一键核验充电与功耗**：可通过 `COM3` 执行以下短命令核对 `AppleSMC`、5 秒电量计同步（`PackAgeMs` 应 `< 5000 ms`）与实时功率；查看历史内核日志时务必加上 `processID == 0` 过滤（切勿直接无过滤运行 `log show`，否则扫描用户态日志会卡住串口）：
+     ```bash
+     ioreg -rn AppleSMC | head -n 10
+     ioreg -rn AppleSmartBattery -w0 | grep -E "PowerTelemetryData|InstantAmperage|Voltage|AdapterDetails"
+     ioreg -rn PianoPower -w0 | grep -oE '"PackAgeMs"=[0-9]+|"AppliedFCC"=[0-9]+|"AppliedICL"=[0-9]+'
+     log show --last 5m --style compact --predicate 'processID == 0 AND eventMessage CONTAINS "PianoPower:"' | grep -E "charging:|mca: write"
+     ```
 4. **刷坏 / 无法启动 / 想撤销改分区回到单系统 Android 如何救砖？**
    - **仅 macOS 引导异常**：因为从未动过 `boot_a/b` 与 Android / Windows / `macos` 数据盘，系统底层完全安全。重启进 Fastboot，用黄金 RAM 镜像执行 `fastboot boot <黄金备份>.img` 即可临时进桌面；或直接重刷上一版验证过的 `esp-piano-macos-*.simg` 到 `MACOS_ESP` 即瞬间恢复。
    - **彻底撤销手动改分区，恢复原厂单系统 Android 分区布局**：在 OrangeFox Recovery 中把第 1.2 节备份的 `sda-gpt-head-1m.bin` 推回平板并写回 `/dev/block/sda`，再修复末尾备份 GPT 并 Format Data：

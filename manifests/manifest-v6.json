@@ -1,6 +1,6 @@
 {
   "version": "v6-liquid-glass-v1.1.0",
-  "source_v6_ram_sha256": "e74cf70facb11c59caa8cd2c94be580871ee7eee2bbc835aa710afedab734515",
+  "source_v6_ram_sha256": "be319e6188824ef4e63c771f051131629e51497e55fbc9ef4fa58c1f36fc9f9d",
   "kernel_field_sha256": "0f857cff3ae02db631e2ccc1f70627a9086e93a8b80054bdf475bf0a0fb7c5a4",
   "fd_sha256": "70a0d224769c168fb64d09fb98b60f0239109ed113f81e5bd2fbf1962643b7ca",
   "dtb_sha256": "50636effb5f54306ec0ab9a3061cd163d7f003d8797e04585a33205918856840",
@@ -16,10 +16,10 @@
     "bytes": 1073741824
   },
   "esp_files": {
-    "EFI/UniXNU/Payloads/kernel.macho": "cf2898784a0996a0777aaffa6d608fad83a51cdb53ff6d63e3770c802b64ba53",
-    "EFI/UniXNU/Payloads/kernel.macho.adt": "6ee7ceafefcc58f5e35d1dbe198698f41bbd7ddc78939e4d100c3081b2f9675f",
+    "EFI/UniXNU/Payloads/kernel.macho": "3ed219020e0a81c79c46cf30a166d063205594b649dbd151dc971cb0b990db42",
+    "EFI/UniXNU/Payloads/kernel.macho.adt": "d02c51923f3c1897a8058ff58b33638c97a3684c07c2c5ed3ac5fe577c180789",
     "EFI/UniXNU/Payloads/kernel.macho.trustcache": "aca23c5e8e14814cbcea42cbbe7769e71b38a6852c6d5ec0d0747615f2232be2",
-    "EFI/UniXNU/Payloads/scratch-data.img": "addcd649f4115a1a52b883b92bdfb5fb1e36c71e8415b341557148adeeadf27b",
+    "EFI/UniXNU/Payloads/scratch-data.img": "2053074ba73898f99bd38347401a8c87ebec7b8dcc23226d29f6e38855875d5b",
     "EFI/UniXNU/firmware/PianoAudio/fs19xx.fsm": "ab060b8476065bd789f327f7f8e724a2e17d94e93a85e2e8aa4b4954ce88b90e",
     "EFI/UniXNU/firmware/PianoAudio/spk-prot.bin": "273d8650efea0fbe3922977de8821a0975c585fc5152e67ae1b28121b87e9610",
     "EFI/UniXNU/firmware/PianoAudio/spk-re25.bin": "e2f36e7020a9d8f49d61dcfea7d2b4b9072d3656cef6eb1d80dfbc3b9bde2da4",
@@ -36,11 +36,11 @@
     },
     "esp-piano-macos-v6.img": {
       "bytes": 1073741824,
-      "sha256": "e1f6e4bbb462d61b2ceb2999f3c8800b56c72575e004232d9d3ee1febcbd4b48"
+      "sha256": "84473f84cb982561529d7b9dc9f05ad7c8314d1f006540c89e4f6ec1b101ba2e"
     },
     "esp-piano-macos-v6.simg": {
-      "bytes": 91862132,
-      "sha256": "4da296e0638a098331bbeabddd2471c730f3cb14aaf6bb88aa703759b3eb14cf"
+      "bytes": 91874392,
+      "sha256": "79518b5f9d46da8de0ae4e59ec0f212e55be92c6bf5f07d671f5d215873a6303"
     }
   }
 }

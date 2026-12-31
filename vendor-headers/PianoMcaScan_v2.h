@@ -564,7 +564,7 @@ static inline int piano_mca_pd_sink_ready(
     if (abi == PIANO_MCA_ABI_OS3) return pd_state == 2 ? 1 : 0;
     if (abi == PIANO_MCA_ABI_OS4 || abi == PIANO_MCA_ABI_OS4_NOPDO) {
         const int pd_active = (pd_state == 1 || pd_state == 2);
-        const int pd_evidence = (raw_type == 10 || raw_type == 11 || (((rdo >> 28) & 0xfu) >= 1u));
+        const int pd_evidence = (raw_type == 10 || raw_type == 11 || raw_type == 12 || (((rdo >> 28) & 0xfu) >= 1u));
         return (pd_active && otg_boost == 0 && typec_mode != 0 && pd_evidence) ? 1 : 0;
     }
     return 0;
