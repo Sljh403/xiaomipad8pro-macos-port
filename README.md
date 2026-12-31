@@ -2,7 +2,7 @@
 
 本仓库整理了在 **Xiaomi Pad 8 Pro (`piano`, 12 GB RAM + 256 GB UFS, SM8750 / SM8750P, BOE 面板 `gpio100=1`, `3200×2136`, NT36532E FW `v0x13`)** 上运行原生 **macOS 27.3 (`26C62`)**（非虚拟机，与 ColorOS + KernelSU「Piano 多系统」+ WOA Windows 三系统共存）的完整适配脚本、驱动编译/补丁脚本、头文件、配置清单与详细刷入教程。
 
-> **详细刷入与从零复现教程**：请直接阅读 **[docs/FLASHING_GUIDE.md](docs/FLASHING_GUIDE.md)**（涵盖必做备份、三系统分区、源码构建、RAM 验证、Fastboot / Recovery 安全刷写 `MACOS_ESP`、多系统配置与 COM3/COM5 调试）。
+> **详细刷入与从零复现教程**：请直接阅读 **[docs/FLASHING_GUIDE.md](docs/FLASHING_GUIDE.md)**（涵盖必做备份、**单系统从零 `sgdisk` 手动改分区刷 Android + macOS 双系统**、三系统分区、`SHNGDATA` 系统盘刷写、源码构建、RAM 验证、Fastboot / Recovery 安全刷写 `MACOS_ESP`、多系统切换、COM3/COM5 调试与还原回单系统）。
 >
 > **重要声明**：本仓库**不包含**任何专有二进制文件、Apple macOS 镜像、高通固件、`boot` 镜像、ESP 镜像或个人设备密钥/备份，仅包含构建/打包/验证脚本、增量补丁、干净头文件、配置模板与文档。
 
