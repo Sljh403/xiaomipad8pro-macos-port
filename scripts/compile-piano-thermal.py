@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Host-test, adapt, and cross-compile Xiaomi Pad 8 Pro (piano) Sm8750Thermal.o.
 
-Never modifies upstream repos (/home/SLJH0403/unixnu-work/onepluspad-2pro-macos or UniXNU-xiaomipad8pro).
-Stages adapted sources under /home/SLJH0403/unixnu-work/piano-port/work/kext-build/adapted-src/Sm8750Thermal/
+Never modifies upstream repos (~/unixnu-work/onepluspad-2pro-macos or UniXNU-xiaomipad8pro).
+Stages adapted sources under ~/unixnu-work/piano-port/work/kext-build/adapted-src/Sm8750Thermal/
 and outputs:
-  - /home/SLJH0403/unixnu-work/piano-port/work/kext-build/Sm8750Thermal/Sm8750Thermal.o
-  - /home/SLJH0403/unixnu-work/piano-port/work/kext-build/Sm8750Thermal/objects.json
+  - ~/unixnu-work/piano-port/work/kext-build/Sm8750Thermal/Sm8750Thermal.o
+  - ~/unixnu-work/piano-port/work/kext-build/Sm8750Thermal/objects.json
 
 What this adds on top of OnePlus v0.16.0 Sm8750Thermal:
   1. Real Xiaomi piano connector thermistors in ErhaiThermalConnectors.h:
@@ -34,7 +34,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 PORT = WORK_ROOT / 'piano-port'

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ADB = os.environ.get('ADB_BIN', r'C:\Program Files\platform-tools\adb.exe')
-SERIAL = os.environ.get('DEVICE_SERIAL', '12998395')
+SERIAL = os.environ.get('DEVICE_SERIAL', '<DEVICE_SERIAL>')
 OUT_DIR = Path(os.environ.get('V5E_OUT_DIR', r'c:\antigravity work space\macos\out\v5e-persistent'))
 MANIFEST = OUT_DIR / 'manifest-v5e.json'
 SIMG = OUT_DIR / 'esp-piano-macos-v5e.simg'

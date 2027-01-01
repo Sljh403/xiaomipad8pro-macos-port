@@ -19,8 +19,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-ONEPLUS = Path('/home/SLJH0403/unixnu-work/onepluspad-2pro-macos')
-PIANO_PORT = Path('/home/SLJH0403/unixnu-work/piano-port')
+ONEPLUS = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'onepluspad-2pro-macos'
+PIANO_PORT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port'
 APPLE_CACHE = PIANO_PORT / 'apple-cache/26C62'
 PREBUILT_TOOLS = PIANO_PORT / 'work/prebuilt-host-tools'
 GUEST_ROOT = PIANO_PORT / 'work/tools/guest-6.14.0-29-generic'

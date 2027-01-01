@@ -15,13 +15,14 @@
     * native_gop_display_rotshot half-res BGRA8 scanout snapshot sysctl for 120 Hz rotation animation
 - Never modifies upstream repos.
 """
+import os
 import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 TURNIPMETAL = WORK_ROOT / 'TurnipMetal'
 UX = WORK_ROOT / 'UniXNU'

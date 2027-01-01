@@ -5,6 +5,7 @@
   - Rotation-aware volume keys (0 deg landscape unswapped; swaps at 90/180 deg)
 Never modifies upstream repos.
 """
+import os
 import runpy
 import shutil
 import struct
@@ -12,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 PORT = WORK_ROOT / 'piano-port'
 STOCK_OBJ = PORT / 'work/prebuilt-kernel-v1.1.0/native-kexts/ErhaiButtons/ErhaiButtons.o'

@@ -12,13 +12,13 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-ONEPLUS = Path('/home/SLJH0403/unixnu-work/onepluspad-2pro-macos')
+ONEPLUS = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'onepluspad-2pro-macos'
 SUPPORT = ONEPLUS / 'tools/build-support'
 KC_DIR = SUPPORT / 'kc'
 KEEP = ONEPLUS / 'kernel/config/desktop-kc-keep.txt'
-PREBUILT = Path('/home/SLJH0403/unixnu-work/piano-port/work/prebuilt-kernel')
-BASE_KC = Path('/home/SLJH0403/unixnu-work/piano-port/work/driver-inputs/desktop_collection.bin')
-OUT_DIR = Path('/home/SLJH0403/unixnu-work/piano-port/work/out')
+PREBUILT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port/work/prebuilt-kernel'
+BASE_KC = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port/work/driver-inputs/desktop_collection.bin'
+OUT_DIR = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port/work/out'
 CONTAINER_BUILD = Path('/build')
 
 # Strict Stage 1 safe list: ZERO OnePlus erhai board hardware drivers!

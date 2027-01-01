@@ -6,8 +6,9 @@ SC8541 reverse VBUS source lease via piano_usbc_source_request for passive OTG d
 and verify Sm8750XhciHost against our 26C62 desktop_collection.bin with all xhci-abi.py gates.
 
 Never modifies upstream repos; all adapted sources and outputs live under
-/home/SLJH0403/unixnu-work/piano-port/work/kext-build/.
+~/unixnu-work/piano-port/work/kext-build/.
 """
+import os
 import hashlib
 import json
 import shutil
@@ -16,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'

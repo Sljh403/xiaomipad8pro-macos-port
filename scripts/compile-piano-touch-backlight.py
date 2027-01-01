@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 OP = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'

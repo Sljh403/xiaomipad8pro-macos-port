@@ -14,10 +14,10 @@ import time
 import zipfile
 from pathlib import Path
 
-D = Path('/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro')
-R = Path('/home/SLJH0403/unixnu-work/piano-research')
-ONEPLUS = Path('/home/SLJH0403/unixnu-work/onepluspad-2pro-macos')
-PORT = Path('/home/SLJH0403/unixnu-work/piano-port')
+D = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'UniXNU-xiaomipad8pro'
+R = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-research'
+ONEPLUS = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'onepluspad-2pro-macos'
+PORT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port'
 STAGE2 = PORT / 'work/stage2'
 OUT = PORT / 'work/out'
 
@@ -191,8 +191,8 @@ def main():
             str(adt_path),
             '--ram', '12g',
             '--identity', str(ident),
-            '--unique-chip-id', '0000000012998395',
-            '--hw-serial', '12998395',
+            '--unique-chip-id', os.environ.get('DEVICE_CHIP_ID', '00000000<DEVICE_SERIAL>'),
+            '--hw-serial', os.environ.get('DEVICE_SERIAL', '<DEVICE_SERIAL>'),
             '--vmm-present', '0',
             '--root-volume-uuid', sys_uuid,
             '--data',
@@ -311,7 +311,7 @@ def main():
 
     report = {
         'status': 'STAGE2_OFFLINE_VERIFIED',
-        'device': 'piano (12998395, 12g, 3200x2136)',
+        'device': f"piano ({os.environ.get('DEVICE_SERIAL', '<DEVICE_SERIAL>')}, 12g, 3200x2136)",
         'system_volume_uuid': sys_uuid,
         'fd': {'path': str(FD), 'sha256': fd_sha, 'patches': ['0001..0006', '0007-allow-project-ramdisk']},
         'ram_boot_image': {

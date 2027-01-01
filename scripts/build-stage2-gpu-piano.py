@@ -31,13 +31,13 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-ONEPLUS = Path('/home/SLJH0403/unixnu-work/onepluspad-2pro-macos')
+ONEPLUS = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'onepluspad-2pro-macos'
 SUPPORT = ONEPLUS / 'tools/build-support'
 KC_DIR = SUPPORT / 'kc'
 KEEP = ONEPLUS / 'kernel/config/desktop-kc-keep.txt'
-D = Path('/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro')
-R = Path('/home/SLJH0403/unixnu-work/piano-research')
-PORT = Path('/home/SLJH0403/unixnu-work/piano-port')
+D = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'UniXNU-xiaomipad8pro'
+R = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-research'
+PORT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port'
 PREBUILT = PORT / 'work/prebuilt-kernel'
 USERLAND = PORT / 'work/prebuilt-userland'
 BASE_KC = PORT / 'work/driver-inputs/desktop_collection.bin'

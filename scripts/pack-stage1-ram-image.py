@@ -13,9 +13,9 @@ import time
 import zipfile
 from pathlib import Path
 
-D = Path('/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro')
-R = Path('/home/SLJH0403/unixnu-work/piano-research')
-PORT = Path('/home/SLJH0403/unixnu-work/piano-port')
+D = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'UniXNU-xiaomipad8pro'
+R = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-research'
+PORT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port'
 OUT = PORT / 'work/out'
 
 FD = D / 'out/fd/piano-uefi-A-bundled.fd'
@@ -178,8 +178,8 @@ def main():
         str(adt_path),
         '--ram', '12g',
         '--identity', str(identity_toml),
-        '--unique-chip-id', '0000000012998395',
-        '--hw-serial', '12998395',
+        '--unique-chip-id', os.environ.get('DEVICE_CHIP_ID', '00000000<DEVICE_SERIAL>'),
+        '--hw-serial', os.environ.get('DEVICE_SERIAL', '<DEVICE_SERIAL>'),
         '--vmm-present', '0',
         '--trust',
         '--no-wifi-address',
@@ -300,7 +300,7 @@ def main():
     report = {
         'status': 'OFFLINE_VERIFIED_READY_FOR_FASTBOOT_BOOT',
         'scope': '100% non-destructive fastboot boot only (NEVER fastboot flash)',
-        'device': {'codename': 'piano', 'serial': '12998395', 'ram_profile': '12g', 'ddr_run_top': '0xb00000000'},
+        'device': {'codename': 'piano', 'serial': os.environ.get('DEVICE_SERIAL', '<DEVICE_SERIAL>'), 'ram_profile': '12g', 'ddr_run_top': '0xb00000000'},
         'kernel_source': 'yzddmr6/onepluspad-2pro-macos v0.14.1 (SM8750 4K arm64e XNU 27.3 26C62)',
         'native_kexts_stage1_safe': ['ARMPlatformStandIn', 'NativeUfs (inert)', 'NativeRamBlock', 'NativeGopDisplay', 'SoftwareAES'],
         'fd': {'path': str(FD), 'sha256': fd_sha, 'darwinboot_26c62_cpusubtype_patch': True},

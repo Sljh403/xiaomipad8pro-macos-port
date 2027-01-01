@@ -3,7 +3,7 @@
   "scope": "100% non-destructive fastboot boot only (NEVER fastboot flash)",
   "device": {
     "codename": "piano",
-    "serial": "12998395",
+    "serial": "<DEVICE_SERIAL>",
     "ram_profile": "12g",
     "ddr_run_top": "0xb00000000"
   },
@@ -16,12 +16,12 @@
     "SoftwareAES"
   ],
   "fd": {
-    "path": "/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro/out/fd/piano-uefi-A-bundled.fd",
+    "path": "<UNIXNU_WORK_ROOT>/UniXNU-xiaomipad8pro/out/fd/piano-uefi-A-bundled.fd",
     "sha256": "f2f6dcc63fa58a16a0a65532350fefbf8b6bf0bffbcc6dcd2cdf8b2d4efa51fc",
     "darwinboot_26c62_cpusubtype_patch": true
   },
   "dtb": {
-    "path": "/home/SLJH0403/unixnu-work/piano-port/work/inputs/piano-boot.dtb",
+    "path": "<UNIXNU_WORK_ROOT>/piano-port/work/inputs/piano-boot.dtb",
     "sha256": "50636effb5f54306ec0ab9a3061cd163d7f003d8797e04585a33205918856840"
   },
   "kc": {

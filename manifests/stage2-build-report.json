@@ -1,6 +1,6 @@
 {
   "status": "STAGE2_ALL_ARTIFACTS_VERIFIED_READY_FOR_INSTALL",
-  "device": "piano (Xiaomi Pad 8 Pro, 12998395, 12g, 3200x2136)",
+  "device": "piano (Xiaomi Pad 8 Pro, <DEVICE_SERIAL>, 12g, 3200x2136)",
   "partition_plan_4k_lba": {
     "sector_bytes": 4096,
     "unchanged_partitions": "1..36 (super, userdata, Windows ESP E:, MSR F: untouched)",
@@ -38,7 +38,7 @@
     "language": "zh-Hans"
   },
   "fd": {
-    "path": "/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro/out/fd/piano-uefi-A-bundled.fd",
+    "path": "<UNIXNU_WORK_ROOT>/UniXNU-xiaomipad8pro/out/fd/piano-uefi-A-bundled.fd",
     "sha256": "3b59c398e48cefe969a9125def9536e56213e55b56f8685056dc6a9155d63406",
     "patches": [
       "0001..0006",

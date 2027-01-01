@@ -1,7 +1,8 @@
+import os
 import subprocess, sys
 
 ADB = r'C:\Program Files\platform-tools\adb.exe'
-SERIAL = '12998395'
+SERIAL = os.environ.get('DEVICE_SERIAL', '<DEVICE_SERIAL>')
 SIMG = r'c:\antigravity work space\macos\out\v4g-persistent\esp-piano-macos-v4g.simg'
 WANT_SIMG_SHA = '26c1edb01f35cfa94995b0e45be7bc2ac2b5a41d5cfda5b1f43d58f9369ce36a'
 WANT_RAW_SHA  = 'a7038bc3645f8088500145031e9c404567b40ed06de51a35d68d19e655b1096c'

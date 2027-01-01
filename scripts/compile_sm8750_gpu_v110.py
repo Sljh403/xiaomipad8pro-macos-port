@@ -13,18 +13,19 @@ and 5 TurnipMetal@39d81f48/kernel TUs) into *.piano.o with:
      gpu-core-count=12) in Sm8750GpuPublished.cpp.
   5. Compatibility stubs sm8750_a830_llcc_audit_wait / sm8750_a830_llcc_island4_run for PianoPower.
 
-Never modifies upstream repos (/home/SLJH0403/unixnu-work/onepluspad-2pro-macos or TurnipMetal).
+Never modifies upstream repos (~/unixnu-work/onepluspad-2pro-macos or TurnipMetal).
 Verifies strict Mach-O header, symbol parity, PAC flags, AGXAccelerator sizeof == 0x88 and vtable
 span parity, GpuDevice::started_ offset == 0x2a4, and IOGPUDeviceUserClient MetaClass + vtable
 against stock v1.1.0 objects.
 """
+import os
 import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 TURNIPMETAL = WORK_ROOT / 'TurnipMetal'
 UX = WORK_ROOT / 'UniXNU'

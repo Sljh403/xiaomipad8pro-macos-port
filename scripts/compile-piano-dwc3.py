@@ -9,6 +9,7 @@
    remains alive for immediate diagnosis.
 Reuses prebuilt Sm8750UsbNet.o and NativeKextGlue.o. Never modifies upstream repos.
 """
+import os
 import json
 import shutil
 import struct
@@ -16,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'

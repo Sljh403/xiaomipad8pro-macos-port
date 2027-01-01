@@ -1,10 +1,11 @@
+import os
 import sys, time, subprocess
 sys.path.insert(0, r'C:\Users\13524\.gemini\antigravity\brain\46d2ff76-3d3c-4560-9a36-ef29a4cbc9f8\scratch')
 from diag_issues import WinSerial, run_cmd
 
 ADB = r'C:\Program Files\platform-tools\adb.exe'
 FB = r'C:\Program Files\platform-tools\fastboot.exe'
-SERIAL = '12998395'
+SERIAL = os.environ.get('DEVICE_SERIAL', '<DEVICE_SERIAL>')
 BOOT_V2 = r'c:\antigravity work space\macos\out\v4g-persistent\boot-piano-macos-v4g-esp-v2.img'
 
 def fb(*args, timeout=60):

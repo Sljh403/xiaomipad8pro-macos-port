@@ -11,14 +11,14 @@ linking against minimal arm64 macOS .tbd stubs for Foundation-free CoreFoundatio
 + IOKit + libobjc.A.dylib + libSystem.B.dylib, with lazy dlopen() of AppKit & QuartzCore ONLY
 in Aqua GUI sessions when sm8750-rotate-anim=1 (default).
 
-Never modifies upstream repos (/home/SLJH0403/unixnu-work/onepluspad-2pro-macos or UniXNU-xiaomipad8pro).
+Never modifies upstream repos (~/unixnu-work/onepluspad-2pro-macos or UniXNU-xiaomipad8pro).
 """
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 PORT = WORK_ROOT / 'piano-port'
 SENSORS = ONEPLUS / 'drivers/soc/sensors'

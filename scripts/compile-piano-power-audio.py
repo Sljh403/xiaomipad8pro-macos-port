@@ -3,7 +3,7 @@
 and PianoAudio (4x FS19xx TDM speakers + VA DMIC microphones + AudioReach + speaker protection)
 into arm64e-apple-macosx26.0 relocatable kext objects compatible with our OnePlus/Piano k27 KC.
 
-Never modifies upstream repos (/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro or onepluspad-2pro-macos);
+Never modifies upstream repos (~/unixnu-work/UniXNU-xiaomipad8pro or onepluspad-2pro-macos);
 all adaptations are staged under work/kext-build/adapted-audio-src/.
 """
 import hashlib
@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'
@@ -2309,7 +2309,7 @@ def run_host_tests(src_root):
     wrap_dir.mkdir(parents=True, exist_ok=True)
     cc_w = wrap_dir / 'cc'
     cxx_w = wrap_dir / 'cxx'
-    host_inc = '/home/SLJH0403/unixnu-work/onepluspad-2pro-macos/drivers/soc/audio/tests/host'
+    host_inc = '~/unixnu-work/onepluspad-2pro-macos/drivers/soc/audio/tests/host'
     cc_w.write_text(f'#!/bin/sh\nexec /usr/bin/gcc -D_GNU_SOURCE -I "{host_inc}" "$@" -Wno-error=comment -Wno-error=parentheses -Wno-error=format-truncation -Wno-error=sign-compare -Wno-error=unused-function -Wno-error=unused-result -Wno-error=implicit-fallthrough -Wno-error=maybe-uninitialized -Wno-error=missing-field-initializers\n')
     cxx_w.write_text(f'#!/bin/sh\nexec /usr/bin/g++ -D_GNU_SOURCE -I "{host_inc}" "$@" -Wno-error=comment -Wno-error=parentheses -Wno-error=format-truncation -Wno-error=sign-compare -Wno-error=unused-function -Wno-error=unused-result -Wno-error=implicit-fallthrough -Wno-error=maybe-uninitialized -Wno-error=missing-field-initializers\n')
     cc_w.chmod(0o755)

@@ -15,9 +15,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-D = Path('/home/SLJH0403/unixnu-work/UniXNU-xiaomipad8pro')
-R = Path('/home/SLJH0403/unixnu-work/piano-research')
-PORT = Path('/home/SLJH0403/unixnu-work/piano-port')
+D = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'UniXNU-xiaomipad8pro'
+R = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-research'
+PORT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port'
 WIN_OUT = Path('/mnt/c/antigravity work space/macos/out')
 V4H_RAM_IMG = WIN_OUT / 'boot-piano-macos-26c62-full-v4h-backup.img'
 STAGE_ESP = WIN_OUT / 'stage2-macos-esp-full'

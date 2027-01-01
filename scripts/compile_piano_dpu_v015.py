@@ -1,3 +1,4 @@
+import os
 ﻿#!/usr/bin/env python3
 """Cross-compile v0.15.0 Sm8750Dpu (3 TUs) and NativeGopDisplay (1 TU) for Xiaomi Pad 8 Pro
 (piano, BOE NT36532E 3200x2136 120 Hz).
@@ -9,7 +10,7 @@
     * ProductName -> "Xiaomi Pad 8 Pro"
     * planePixels() passes compressionType = 0 so both DPU flips and copy fallback agree on plain linear rows
       (matching our TurnipMetal UBWC-off patch)
-- Never modifies /home/SLJH0403/unixnu-work/onepluspad-2pro-macos.
+- Never modifies ~/unixnu-work/onepluspad-2pro-macos.
 """
 import shutil
 import struct
@@ -17,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'
 PORT = WORK_ROOT / 'piano-port'

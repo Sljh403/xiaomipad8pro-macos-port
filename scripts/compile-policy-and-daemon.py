@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build adapted Sm8750Policy (instant display-off + rapid-cancel power key) and piano-display-sleep LaunchDaemon.
 
-Never modifies upstream repos (/home/SLJH0403/unixnu-work/onepluspad-2pro-macos or UniXNU-xiaomipad8pro).
+Never modifies upstream repos (~/unixnu-work/onepluspad-2pro-macos or UniXNU-xiaomipad8pro).
 Outputs:
-  - /home/SLJH0403/unixnu-work/piano-port/work/kext-build/Sm8750Policy/objects.json
-  - /home/SLJH0403/unixnu-work/piano-port/work/userland-build/piano-display-sleep (ad-hoc signed arm64e Mach-O)
-  - /home/SLJH0403/unixnu-work/piano-port/work/userland-build/org.erhai.piano-display-sleep.plist
+  - ~/unixnu-work/piano-port/work/kext-build/Sm8750Policy/objects.json
+  - ~/unixnu-work/piano-port/work/userland-build/piano-display-sleep (ad-hoc signed arm64e Mach-O)
+  - ~/unixnu-work/piano-port/work/userland-build/org.erhai.piano-display-sleep.plist
 """
 import json
 import os
@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 PORT = WORK_ROOT / 'piano-port'

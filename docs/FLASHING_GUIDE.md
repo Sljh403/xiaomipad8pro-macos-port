@@ -166,6 +166,7 @@ adb shell "sgdisk -i 35 /dev/block/sda; sgdisk -i 36 /dev/block/sda"
      /dev/block/sda && sgdisk -v /dev/block/sda"
    ```
    （`p38` 必须精确为 **262144 扇区 = 1.00 GiB / `0x40000000`**。）
+3. **修改分区表后必须重启一次进 Recovery（或 Fastboot）再进行后续写盘/格式化操作**，否则内核尚未重读 GPT，`/dev/block/sda38` / `/dev/block/sda39` 等新分区节点不会出现。
 
 > 历史三系统规划背景见 [docs/piano-12g-256g-triple-boot-plan.md](piano-12g-256g-triple-boot-plan.md)（其中旧的 `2.00 GB` 规划已废弃，**一律以本文 `1.00 GiB` 为准**）。
 
@@ -176,7 +177,7 @@ adb shell "sgdisk -i 35 /dev/block/sda; sgdisk -i 36 /dev/block/sda"
 > **注意**：`macos` 分区存放的是 `PersistOverlay` 的 **`SHNGDATA` store**（块 0 提交头 + 位图 + 数据页），**不要直接 `dd` 原始 `disk.img`**，必须转换为两份 Android Sparse 镜像先后刷入！
 
 1. 先按第 3.1 节拉取上游仓库并解压预构建主机工具，将 Apple `26C62` 三个 DMG（`141-78788-086.dmg`、`141-78703-088.dmg`、`141-78526-089.dmg`）放到 `~/unixnu-work/piano-port/apple-cache/26C62/`。
-2. 按你给 `macos` 分区划定的实际大小调整 `scripts/build-stage2-piano.py` 中的 `MACOS_PART_MIB`（43 GiB 为默认 `44032`；64 GiB 改为 `65536`；80 GiB 改为 `81920`），运行脚本生成 APFS 系统盘（默认已开启 **Liquid Glass 液态玻璃**、简体中文 `zh-Hans`、自动登录 `piano/piano` 与辅助屏幕键盘）：
+2. **先复制并替换脚本路径**：将本仓库 `scripts/*.py` 复制到 `~/unixnu-work/piano-port/`，并全局替换其中硬编码的本机路径（`/home/SLJH0403/unixnu-work/...` 或 `/mnt/c/antigravity work space/macos/...`，详见第 3.1 节「路径说明」）。随后按你给 `macos` 分区划定的实际大小调整 `scripts/build-stage2-piano.py` 中的 `MACOS_PART_MIB`（43 GiB 为默认 `44032`；64 GiB 改为 `65536`；80 GiB 改为 `81920`），运行脚本生成 APFS 系统盘（默认已开启 **Liquid Glass 液态玻璃**、简体中文 `zh-Hans`、自动登录 `piano/piano` 与辅助屏幕键盘）：
    ```bash
    python3 ~/unixnu-work/piano-port/build-stage2-piano.py
    ```

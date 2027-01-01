@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Adapt and cross-compile Xiaomi PianoSensors (ADSP SSC sensor hub + read-only persist ext4 preload
 + companion Sm8750Sensors bridge for prebuilt sm8750-rotated) into arm64e-apple-macosx26.0 kext objects."""
+import os
 import hashlib
 import json
 import shutil
@@ -9,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 UX = WORK_ROOT / 'UniXNU'
 PORT = WORK_ROOT / 'piano-port'

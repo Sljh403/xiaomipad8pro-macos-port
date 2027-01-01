@@ -5,7 +5,7 @@ sm8750_mm_votes, Sm8750AppsSmmuGuard, sm8750_spmi_words, sm8750_gcc_vote_owner),
 cross-compile arm64e PianoCamera.o, and verify stack depth (<=6144 B) + imports (0 unresolved).
 
 Never modifies upstream repos; all adapted sources and outputs live under
-/home/SLJH0403/unixnu-work/piano-port/work/kext-build/.
+~/unixnu-work/piano-port/work/kext-build/.
 """
 import json
 import os
@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'

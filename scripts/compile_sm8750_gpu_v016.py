@@ -10,18 +10,19 @@
      OpenGL/OpenCL GpuWindows support.
   4. Compatibility stubs sm8750_a830_llcc_audit_wait / sm8750_a830_llcc_island4_run for PianoPower.
 
-Never modifies /home/SLJH0403/unixnu-work/onepluspad-2pro-macos.
+Never modifies ~/unixnu-work/onepluspad-2pro-macos.
 Verifies strict symbol parity, PAC flags, AGXAccelerator sizeof == 136 (0x88) and vtable
 span parity, GpuDevice::started_ offset == 0x3204, and IOGPUDeviceUserClient MetaClass presence
 against stock v0.16.0 objects.
 """
+import os
 import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'
 PORT = WORK_ROOT / 'piano-port'

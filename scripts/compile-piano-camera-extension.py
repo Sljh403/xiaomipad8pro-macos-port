@@ -8,8 +8,9 @@ OnePlus's rcodesign-signed ErhaiCameraExtension.systemextension (bit-for-bit ver
 and verifies the final binary with has_der() and macho-inventory.
 
 Never modifies upstream repos; all outputs live under
-/home/SLJH0403/unixnu-work/piano-port/work/userland-build/camera-extension/.
+~/unixnu-work/piano-port/work/userland-build/camera-extension/.
 """
+import os
 import hashlib
 import plistlib
 import shutil
@@ -18,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 PX = WORK_ROOT / 'UniXNU-xiaomipad8pro'
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 PORT = WORK_ROOT / 'piano-port'

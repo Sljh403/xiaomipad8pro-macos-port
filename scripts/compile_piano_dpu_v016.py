@@ -13,15 +13,16 @@
     * planePixels() passes compressionType = 0 so both DPU flips and rotShot agree on plain linear rows
     * native_gop_display_rotshot half-res BGRA8 scanout snapshot sysctl for 120 Hz rotation animation
       (updated for v0.16.0 Sm8750DpuScanoutRequest::output = kSm8750DpuPanel)
-- Never modifies /home/SLJH0403/unixnu-work/onepluspad-2pro-macos.
+- Never modifies ~/unixnu-work/onepluspad-2pro-macos.
 """
+import os
 import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
-WORK_ROOT = Path('/home/SLJH0403/unixnu-work')
+WORK_ROOT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
 ONEPLUS = WORK_ROOT / 'onepluspad-2pro-macos'
 UX = WORK_ROOT / 'UniXNU'
 PORT = WORK_ROOT / 'piano-port'
