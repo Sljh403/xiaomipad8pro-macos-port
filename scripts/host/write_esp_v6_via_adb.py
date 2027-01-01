@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely write verified v6 (v1.1.0) 1 GiB 4K-sector FAT32 ESP image to /dev/block/sda38 (p38 MACOS_ESP)
+r"""Safely write verified v6 (v1.1.0) 1 GiB 4K-sector FAT32 ESP image to /dev/block/sda38 (p38 MACOS_ESP)
 via OrangeFox Recovery ADB with full pre/post neighbor-partition invariance and 1 GiB cold UFS
 read-back SHA-256 verification.
 

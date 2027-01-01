@@ -19,10 +19,11 @@
 
 ## 2. 源码构建速查顺序（WSL2 / Linux）
 
-先准备好私有输入清单（见 [docs/FLASHING_GUIDE.md §3.1.1](FLASHING_GUIDE.md)），将 `scripts/*.py` 与 `vendor-headers/PianoMcaScan_v2.h` 放入 `$UNIXNU_WORK_ROOT/piano-port/`（默认 `~/unixnu-work/piano-port/`；若本机脚本含作者路径请先按自己目录替换），并准备好 `v1.1.0` 预构建软链（`prebuilt-kernel` / `prebuilt-userland` / `prebuilt-host-tools`）后依次执行：
+先准备好私有输入清单（见 [docs/FLASHING_GUIDE.md §3.1.1](FLASHING_GUIDE.md)），将 `scripts/*.py` 与 `vendor-headers/PianoMcaScan_v2.h` 放入 `$UNIXNU_WORK_ROOT/piano-port/`（默认 `~/unixnu-work/piano-port/`），并准备好 `v1.1.0` 预构建软链（`prebuilt-kernel` / `prebuilt-userland` / `prebuilt-host-tools`）后依次执行：
 
 ```bash
 export UNIXNU_WORK_ROOT="$HOME/unixnu-work"
+export PIANO_WIN_ROOT="/mnt/c/antigravity work space/macos"   # Windows 挂载侧固件/输出根目录，按本机修改
 cd "$UNIXNU_WORK_ROOT/piano-port"
 python3 compile-piano-touch-backlight.py
 python3 compile-piano-thermal.py

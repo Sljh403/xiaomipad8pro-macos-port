@@ -1,6 +1,6 @@
 import os
 import sys, time, subprocess
-sys.path.insert(0, r'<SCRATCH_DIR>')
+sys.path.insert(0, os.environ.get('SCRATCH_DIR', '.'))
 from diag_issues import WinSerial, run_cmd
 
 ADB = r'C:\Program Files\platform-tools\adb.exe'
