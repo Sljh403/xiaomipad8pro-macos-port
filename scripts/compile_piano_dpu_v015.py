@@ -1,5 +1,5 @@
+#!/usr/bin/env python3
 import os
-﻿#!/usr/bin/env python3
 """Cross-compile v0.15.0 Sm8750Dpu (3 TUs) and NativeGopDisplay (1 TU) for Xiaomi Pad 8 Pro
 (piano, BOE NT36532E 3200x2136 120 Hz).
 
