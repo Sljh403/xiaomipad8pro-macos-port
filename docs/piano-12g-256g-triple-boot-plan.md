@@ -1,5 +1,7 @@
 # 小米平板 8 Pro（`piano`，12GB + 256GB）三系统移植与构建清单
 
+> **⚠️ 历史规划文档（已废弃）**：本文记录的是 2026-12-21 早期方案规划。实际落地方案与最新刷入步骤请一律以 **[docs/FLASHING_GUIDE.md](FLASHING_GUIDE.md)** 为准（特别是 **`MACOS_ESP` 实际为 `1.00 GiB / 0x40000000`**，非下文的 `2.00 GB`；且 `macos` 分区名必须**全小写**）。
+
 本清单基于 **2026-12-21** 对本机平板的只读实测数据，以及 `UniXNU/UniXNU` 与 `lenzhang/UniXNU-xiaomipad8pro` 本地源码核查整理。
 
 > **当前安全状态**：平板现有 **ColorOS + KSU「Piano 多系统」+ WOA Windows** 双系统 **完全未改动**。在拿到可引导的 macOS 镜像并通过 `fastboot boot` 无损验证之前，**不要缩小 Windows 分区 `37 OS`**。
@@ -11,7 +13,7 @@
 | 项目 | 实测值 |
 | --- | --- |
 | 设备代号 / 型号 | `piano` / Xiaomi Pad 8 Pro |
-| 序列号 | `12998395` |
+| 序列号 | `<REDACTED>` |
 | Bootloader | `unlocked: yes` |
 | 当前槽位 | `a`（双槽位 `a/b`） |
 | Android 内核 | `6.6.118-android15-8-gf72a02f47f4b-abogki551678766-4k` |
@@ -38,7 +40,7 @@
    - `uefivarstore.img`（512 KB）
    - `sda-gpt-head-1m.bin` / `sde-gpt-head-1m.bin`（1.00 MB × 2）
    - `memory-reg.bin`（272 字节）
-3. **元数据快照**：`fastboot-getvar.txt`、`disk2-partitions.csv`、`sda-gpt-parsed.txt`、`by-name.txt`、`proc-partitions.txt`、`device-props.txt`、`ram-12998395.json`。
+3. **元数据快照**：`fastboot-getvar.txt`、`disk2-partitions.csv`、`sda-gpt-parsed.txt`、`by-name.txt`、`proc-partitions.txt`、`device-props.txt`、`ram-<SERIAL>.json`。
 
 ---
 
@@ -54,8 +56,8 @@
 | 35 | `ESP` (`E:`) | 300 MB | **不变** | Windows 专用 ESP（剩 ~260 MB，不混用） |
 | 36 | `MSR` (`F:`) | 16 MB | **不变** | Windows 保留分区 |
 | 37 | `OS` (`G:`) | 115.62 GB（剩 73.09 GB） | **~70.62 GB**（剩 ~28 GB） | 从末尾无损缩小 **45 GB** |
-| **新建 38** | **`MACOS_ESP`** | — | **2.00 GB**（FAT32） | UniXNU / macOS 专用 ESP（与 Windows 隔离） |
-| **新建 39** | **`MACOS`** | — | **~43.00 GB** | macOS 系统与 Data 池（高于文档最低要求 `16 GiB`） |
+| **新建 38** | **`MACOS_ESP`** | — | **1.00 GiB**（4K FAT32，`0x40000000`） | UniXNU / macOS 专用 ESP（与 Windows 隔离） |
+| **新建 39** | **`macos`** | — | **43.00 GiB** | macOS 系统与 Data 池（高于文档最低要求 `16 GiB`） |
 
 **三系统切换策略**：
 - **ColorOS ↔ Windows**：继续使用现有的 KSU「Piano 多系统」模块；

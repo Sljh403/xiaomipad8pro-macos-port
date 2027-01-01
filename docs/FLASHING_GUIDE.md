@@ -3,10 +3,11 @@
 本教程完整记录了在 **Xiaomi Pad 8 Pro (`piano`, 12 GB RAM + 256 GB / 512 GB UFS, SM8750, BOE NT36532E `3200×2136` 120 Hz 面板)** 上，从 **单系统（原厂 Android / HyperOS）手动改分区安装双系统** 或 **三系统升级** 的全流程：包含环境准备、必做备份、`sgdisk` 手动改分区、`SHNGDATA` 系统盘刷入、源码编译打包、非破坏性 RAM 启动验收、安全固化写入 **`MACOS_ESP`** 与多系统切换配置。
 
 > **安全红线（操作前必读）**
-> 1. **禁止使用 `fastboot flash boot_a` / `fastboot flash boot_b` 刷入 macOS 镜像**！原生 macOS 通过独立分区 `MACOS_ESP`（双系统 `p35` / 三系统 `p38`）+ 3.15 MiB 精简 UEFI `boot` 镜像引导，绝不覆盖 Android 主槽。
+> 1. **禁止使用 `fastboot flash boot_a` / `fastboot flash boot_b` 刷入 macOS 镜像**！原生 macOS 通过独立分区 `MACOS_ESP`（双系统 `p35` / 三系统 `p38`，**精确 1.00 GiB / `0x40000000`**）+ 3.15 MiB 精简 UEFI `boot` 镜像引导，绝不覆盖 Android 主槽。
 > 2. **严禁改动无关分区**：单系统手动改分区时**严禁碰 `p1–p33`（含 `super`）**；三系统或已有 macOS 升级时，切勿误碰 `p1–p37` 以及已装好系统的 `macos` 分区（升级内核/驱动只需重刷 `MACOS_ESP`）。
 > 3. **先 RAM 验证，再固化刷盘**：任何新构建必须先用 `fastboot boot`（纯内存临时启动，断电即恢复）完整验收后，才能写入 `MACOS_ESP`。
-> 4. **本仓库不含专有二进制**：不包含 Apple macOS 镜像、高通固件、`boot` 镜像、ESP 镜像或个人设备密钥/校准文件，需按第 2–3 章自行提取/编译生成。
+> 4. **本仓库不含专有二进制**：不包含 Apple macOS 镜像、高通固件、`boot` 镜像、ESP 镜像或个人设备密钥/校准文件，需按第 2–3 章的私有输入清单自行提取/编译生成。
+> 5. **开发态安全默认提示**：默认配置 `configs/unixnu.toml` 启用了 `rootauth=0`、`sm8750-usb-shell=1` 并配合免密自动登录（`piano/piano`），相当于**插 USB 线即拥有 root shell**。日常使用建议在确认稳定后改回 `rootauth=1`、`sm8750-usb-shell=0` 并设置登录密码。
 
 ---
 
@@ -14,32 +15,44 @@
 
 ### 1.1 目标设备与软件前提
 - **机型**：Xiaomi Pad 8 Pro (`piano`)，12 GB RAM + 256 GB UFS（4096 B 逻辑扇区），已解锁 Bootloader。
-- **屏幕/触控**：BOE 面板（`gpio100=1`），`3200×2136` 120 Hz，NT36532E 触控固件 `v0x13`。
+- **屏幕/触控**：BOE 面板（`gpio100=1`）或 CSOT 面板（驱动内置两套 NT36532E 固件 `boe` / `csot` 并按硬件 ID 自动选择），`3200×2136` 120 Hz，NT36532E 触控固件 `v0x13`。
 - **ADSP 固件**：设备 `modem_a` 分区为 HyperOS 4（如 `OS4.0.5.0.XPYCNXM`）ADSP 固件（已通过 `PianoMcaScan_v2.h` 自动探测 HyperOS 3/4 MCA 协议偏移）。
-- **宿主机工具**：
+- **宿主机工具与路线说明**：
   - **Windows**：Android `platform-tools`（`adb.exe`、`fastboot.exe`）、Python 3、USB 驱动。
-  - **WSL2 (Ubuntu) / Linux**：Python 3、`clang-21` / `llvm` / `lld`、`mtools`（`mformat`、`mcopy`、`mtype`）、`zstd`、`git`。
+  - **WSL2 (Ubuntu) / Linux（推荐驱动编译路线）**：Python 3、`clang-21` / `llvm` / `lld`、`mtools`（`mformat`、`mcopy`、`mtype`）、`zstd`、`git`。**仅基于 `v1.1.0` 预构建内核编译并链接 kext / ESP 时，不需要 Apple Silicon Mac、Xcode 或 KDK (`G1`)**。
+  - **Apple Silicon Mac（仅从零重建系统盘/内核时需要）**：若要重新从 Apple IPSW 解包 `26C62` 的三个 DMG 并重建 APFS 系统卷，或自行编译 XNU/KDK，才需要 Mac（`ipsw` / `aea` 工具）。
 
 ### 1.2 必做原机备份（进入 OrangeFox Recovery 后执行）
-在动手创建分区或刷写任何镜像之前，请先在 Recovery 下通过 ADB 备份原机关键分区与 GPT 表到电脑（建议存放在独立目录如 `D:\macos\backups\`）：
+在动手创建分区或刷写任何镜像之前，请先在 Recovery 下通过 ADB 将原机关键分区与**完整 GPT 表（含末尾备份头）**直接流式备份到电脑（**二进制重定向必须在 `cmd.exe` 中执行**；PowerShell 5.1 的 `>` 会把二进制转成 UTF-16LE 损坏镜像！）：
+
+```bat
+:: 1. 在 cmd.exe（命令提示符，不是 PowerShell！）中流式备份 6 个关键分区
+set BAK=D:\macos\backups\device-bak
+mkdir "%BAK%" 2>nul
+for %p in (boot_a boot_b vendor_boot_a vendor_boot_b init_boot_a init_boot_b) do ^
+  adb exec-out "dd if=/dev/block/by-name/%p bs=4M status=none" > "%BAK%\%p.img"
+```
 
 ```powershell
-# 1. 确认设备已连上 Recovery ADB
-adb devices
+# 2. 以下 GPT 备份与完整性校验可在 PowerShell 中执行
+$BAK = "D:\macos\backups\device-bak"
+adb shell "set -e; sgdisk --backup=/tmp/gpt-full.bin /dev/block/sda; sgdisk -p /dev/block/sda > /tmp/sda-gpt-orig.txt"
+adb pull /tmp/gpt-full.bin "$BAK\gpt-full.bin"
+adb pull /tmp/sda-gpt-orig.txt "$BAK\sda-gpt-orig.txt"
+adb shell "rm -f /tmp/gpt-full.bin /tmp/sda-gpt-orig.txt"
 
-# 2. 在设备端导出关键分区和前 1 MiB (256 × 4K) GPT 表与分区清单
-adb shell "mkdir -p /tmp/bak; \
-  dd if=/dev/block/by-name/boot_a of=/tmp/bak/boot_a.img bs=4M; \
-  dd if=/dev/block/by-name/boot_b of=/tmp/bak/boot_b.img bs=4M; \
-  dd if=/dev/block/by-name/vendor_boot_a of=/tmp/bak/vendor_boot_a.img bs=4M; \
-  dd if=/dev/block/by-name/init_boot_a of=/tmp/bak/init_boot_a.img bs=4M; \
-  dd if=/dev/block/sda of=/tmp/bak/sda-gpt-head-1m.bin bs=4096 count=256; \
-  sgdisk -p /dev/block/sda > /tmp/bak/sda-gpt-orig.txt 2>/dev/null || true; \
-  sha256sum /tmp/bak/* > /tmp/bak/SHA256SUMS.txt"
+# 3. 逐个核对文件字节数与设备分区完全一致（防止截断或编码损坏）
+foreach ($p in @('boot_a','boot_b','vendor_boot_a','vendor_boot_b','init_boot_a','init_boot_b')) {
+  $dev  = [int64](adb shell "blockdev --getsize64 /dev/block/by-name/$p").Trim()
+  $file = (Get-Item "$BAK\$p.img").Length
+  if ($dev -ne $file) { Write-Error "$p 大小不符: 设备 $dev / 文件 $file"; exit 1 }
+}
+Write-Host "OK: 6 个分区备份大小全部匹配"
 
-# 3. 拉回电脑妥善保存
-adb pull /tmp/bak D:\macos\backups\device-bak
-adb shell "rm -rf /tmp/bak"
+# 4. 生成标准 UTF-8 SHA-256 清单（Get-FileHash 不支持通配符，须配合 Get-ChildItem）
+Get-ChildItem $BAK -Filter *.img | Get-FileHash -Algorithm SHA256 |
+  ForEach-Object { "{0}  {1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } |
+  Out-File -Encoding utf8 "$BAK\SHA256SUMS.txt"
 ```
 
 ---
@@ -118,11 +131,9 @@ adb shell "sgdisk -i 35 /dev/block/sda; sgdisk -i 36 /dev/block/sda"
 
 #### 步骤 5：格式化缩小后的 `userdata` 并验证 Android 正常开机
 1. 在 Recovery 界面执行 **清除（Wipe）→ 格式化 Data（Format Data）→ 输入 `yes` 确认**（不要只做双清，必须 Format Data 以匹配新的 `p34` 大小并重建 FBE 密钥）。
-2. 清空旧加密元数据（防止开机循环）：
-   ```powershell
-   adb shell "make_f2fs -f /dev/block/by-name/metadata 2>/dev/null || dd if=/dev/zero of=/dev/block/by-name/metadata bs=1M count=16"
-   ```
-   （也可在 ABL Fastboot 中执行 `fastboot erase metadata` 与 `fastboot format userdata`。）
+2. 清空旧加密元数据（`metadata` 在 Android 上为 **ext4**，切勿对其执行 `make_f2fs`）：
+   - 进入 **ABL Fastboot** 后执行 `fastboot erase metadata`；
+   - **切勿执行 `fastboot format userdata`**（`fastboot format` 默认按 ext4 格式化，会导致本机 fstab 要求 f2fs 的 Android 挂载失败或开机循环），请务必使用上一步 Recovery 的 **Format Data**！
 3. 重启进入 Android 桌面，检查「设置 → 存储空间」已变为缩容后的容量。确认单系统 Android 稳定后，再执行第 2.3 节写入 macOS 系统盘。
 
 ---
@@ -140,7 +151,23 @@ adb shell "sgdisk -i 35 /dev/block/sda; sgdisk -i 36 /dev/block/sda"
 | **`p38`** | **`MACOS_ESP`** | **`52633344..52895487`** | **1.00 GiB** | **macOS 专属 ESP（4K FAT32，卷标 `PIANOESP`）** | **仅刷此分区** |
 | **`p39`** | **`macos`** | **`52895488..64167679`** | **43.00 GiB** | **macOS 27.3 (`26C62`) APFS 系统与用户卷** | **首次安装写入；升级时保留不重装** |
 
-> 详细三系统分区规划参考 [docs/piano-12g-256g-triple-boot-plan.md](piano-12g-256g-triple-boot-plan.md)。
+**三系统创建 `p38` / `p39` 的可执行步骤（不动 `p37`，仅占用尾部空区）**：
+1. 先在 Windows 侧磁盘管理或 PowerShell（`Resize-Partition`）中把 `p37 OS`（NTFS）末尾无损缩出至少 **44 GiB** 未分配空间；
+2. 重启进入 OrangeFox Recovery，用 `sgdisk -p /dev/block/sda` 读出 `p37` 的**实际结束扇区**（记为 `END`，不要手抄表中的数字，也**不要删除重建 `p37`**），然后在空闲区直接新建 `p38` / `p39`：
+   ```bash
+   # 假设从 sgdisk -p 读出的 p37 结束扇区为 END（示例 52633343）
+   END=52633343
+   ESP_START=$((END + 1))
+   ESP_END=$((END + 262144))      # 精确 1.00 GiB (0x40000000)
+   MAC_START=$((ESP_END + 1))
+   adb shell "sgdisk \
+     -n 38:${ESP_START}:${ESP_END} -t 38:EF00 -c 38:MACOS_ESP \
+     -n 39:${MAC_START}:64167679   -t 39:AF0A -c 39:macos \
+     /dev/block/sda && sgdisk -v /dev/block/sda"
+   ```
+   （`p38` 必须精确为 **262144 扇区 = 1.00 GiB / `0x40000000`**。）
+
+> 历史三系统规划背景见 [docs/piano-12g-256g-triple-boot-plan.md](piano-12g-256g-triple-boot-plan.md)（其中旧的 `2.00 GB` 规划已废弃，**一律以本文 `1.00 GiB` 为准**）。
 
 ---
 
@@ -156,15 +183,17 @@ adb shell "sgdisk -i 35 /dev/block/sda; sgdisk -i 36 /dev/block/sda"
 3. 将 `work/stage2/volumes/disk.img` 转换为两份 Sparse 镜像（`macos-store-body.simg` + `macos-store-head.simg`）：
    ```bash
    python3 - <<'PY'
-   import sys
+   import os, sys
    from pathlib import Path
-   sys.path.insert(0, '/home/SLJH0403/unixnu-work/onepluspad-2pro-macos/image')
+
+   work_root = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work'))
+   sys.path.insert(0, str(work_root / 'onepluspad-2pro-macos/image'))
    import system_disk
 
    MACOS_PART_MIB = 44032  # 必须与你的 macos 分区容量一致（64 GiB 改 65536，80 GiB 改 81920）
    part_bytes = MACOS_PART_MIB << 20
-   disk_img = Path('/home/SLJH0403/unixnu-work/piano-port/work/stage2/volumes/disk.img')
-   out_dir = Path('/mnt/d/macos/out/stage2-store')
+   disk_img = work_root / 'piano-port/work/stage2/volumes/disk.img'
+   out_dir = Path(os.environ.get('PIANO_OUT_DIR', '/mnt/d/macos/out')) / 'stage2-store'
    out_dir.mkdir(parents=True, exist_ok=True)
    body = out_dir / 'macos-store-body.simg'
    head = out_dir / 'macos-store-head.simg'
@@ -232,7 +261,29 @@ ln -sfn prebuilt-host-tools-v1.1.0 prebuilt-host-tools
 将本仓库的文件复制到工作目录：
 - `scripts/*.py` → `~/unixnu-work/piano-port/`
 - `vendor-headers/PianoMcaScan_v2.h` → `~/unixnu-work/piano-port/vendor-headers/`
-- `patches/darwinboot/*.patch` 与 `patches/unixnu/*.patch` → `~/unixnu-work/UniXNU-xiaomipad8pro/firmware/patches/`（按上游说明构建 `piano-uefi-A-bundled.fd` 并准备 `piano-boot.dtb` 与音频固件 `fs19xx.fsm`、`spk-prot.bin`、`spk-re25.bin`）
+- `patches/darwinboot/*.patch` 与 `patches/unixnu/*.patch` → 仅用于自行重建 `piano-uefi-A-bundled.fd` 时在**独立构建副本**中应用（切勿直接改动原版上游 git 仓库工作区）。
+
+> **路径说明**：当前部分 `scripts/*.py` 仍包含作者本机字面量路径（`/home/SLJH0403/unixnu-work/...` 或 `/mnt/c/antigravity work space/macos/...`）。在其他电脑复现时，请先**全局替换脚本中的本机路径**（暂未全部改为读取环境变量）；并注意本教程约定的三类输出目录：
+> - `out/`：RAM 测试镜像（`boot-piano-macos-26c62-full-ram.img`）
+> - `out/v6-persistent/`：持久化 UEFI `boot` 镜像、`esp-piano-macos-v6.simg` 与 `manifest-v6.json`
+> - `out/stage2-store/`：首次刷入 `macos` 分区用的 `SHNGDATA` 稀疏镜像（`body` / `head`）
+>
+> **关于 `26C62` 与 `26C5035r` 版本号**：早期 `compile-*.py` 引用的 XNU 头文件树路径仍保留 `macos-27.3-26C5035r` 名称；实际系统卷 build 以你放入 `apple-cache/` 的 Apple DMG 为准（可用 `sw_vers -buildVersion` 确认）。
+
+### 3.1.1 私有输入获取清单（本仓库不含任何专有二进制）
+
+在运行第 3.2 节编译脚本前，请确保以下私有输入已按**脚本实际读取路径**就绪：
+
+| # | 必需输入 | 脚本实际读取路径 | 变量名 / 校验提示 |
+| :-- | :--- | :--- | :--- |
+| 1 | 触控固件 `novatek_nt36532_piano_fw_boe.bin` / `..._csot.bin` | `~/unixnu-work/piano-port/work/touch-firmware/` | `FW_DIR`（各 245760 B；`boe` `b7999389...4c6b`，`csot` `14b30bb7...fa7a`） |
+| 2 | Adreno 830 GPU 固件 | `<PIANO_WIN_ROOT>/piano-gpu-fw/` | `PIANO_GPU_FW_DIR`（从 `vendor_a:/vendor/firmware/` 提取 `gen80000_*`） |
+| 3 | WCN7860 Wi-Fi 固件 | `<PIANO_WIN_ROOT>/piano-wifi-fw/` | `PIANO_WIFI_FW_DIR`（从 `modem_a` / `vendor_a` 提取） |
+| 4 | Iris VPU 视频固件 | `<PIANO_WIN_ROOT>/piano-video-fw/` | `PIANO_VIDEO_FW_DIR`（从 `vendor_a:/vendor/firmware/` 提取） |
+| 5 | 音频固件 `fs19xx.fsm`、`spk-prot.bin`、`spk-re25.bin` | `~/unixnu-work/piano-port/work/audio-fw-stage/` | 可选（目录存在时打包；`fs19xx.fsm` `ab060b84...b90e`） |
+| 6 | `piano-uefi-A-bundled.fd` | `~/unixnu-work/UniXNU-xiaomipad8pro/out/fd/` | 按上游说明构建或从对应 Release 获取 |
+| 7 | `piano-boot.dtb` | `~/unixnu-work/piano-port/work/inputs/piano-boot.dtb` | 按上游说明准备 |
+| 8 | Apple macOS 三个 DMG（`141-78788-086.dmg` / `141-78703-088.dmg` / `141-78526-089.dmg`） | `~/unixnu-work/piano-port/apple-cache/26C62/` | 仅首次生成 APFS 系统盘时需要；需从官方 IPSW 用 `ipsw` / `aea` 解包提取（建议在 Mac 上完成） |
 
 ### 3.2 按顺序编译全部 `piano` 定制内核驱动与用户态
 
@@ -469,9 +520,9 @@ $sp.Close()
      ```
 4. **刷坏 / 无法启动 / 想撤销改分区回到单系统 Android 如何救砖？**
    - **仅 macOS 引导异常**：因为从未动过 `boot_a/b` 与 Android / Windows / `macos` 数据盘，系统底层完全安全。重启进 Fastboot，用黄金 RAM 镜像执行 `fastboot boot <黄金备份>.img` 即可临时进桌面；或直接重刷上一版验证过的 `esp-piano-macos-*.simg` 到 `MACOS_ESP` 即瞬间恢复。
-   - **彻底撤销手动改分区，恢复原厂单系统 Android 分区布局**：在 OrangeFox Recovery 中把第 1.2 节备份的 `sda-gpt-head-1m.bin` 推回平板并写回 `/dev/block/sda`，再修复末尾备份 GPT 并 Format Data：
+   - **彻底撤销手动改分区，恢复原厂单系统 Android 分区布局**：在 OrangeFox Recovery 中把第 1.2 节备份的完整 GPT 备份文件 `gpt-full.bin` 推回平板并恢复，再执行 Format Data：
      ```powershell
-     adb push D:\macos\backups\device-bak\sda-gpt-head-1m.bin /tmp/
-     adb shell "dd if=/tmp/sda-gpt-head-1m.bin of=/dev/block/sda bs=4096 count=256 conv=fsync && sgdisk -e /dev/block/sda && sgdisk -v /dev/block/sda"
+     adb push D:\macos\backups\device-bak\gpt-full.bin /tmp/
+     adb shell "sgdisk --load-backup=/tmp/gpt-full.bin /dev/block/sda && sgdisk -v /dev/block/sda"
      ```
-     之后在 Recovery 执行 **Format Data (`yes`)** 并清空 `metadata`，即可完整回到出厂满容量的单系统 Android。
+     之后在 Recovery 执行 **Format Data (`yes`)** 并进入 Fastboot 执行 `fastboot erase metadata`，即可完整回到出厂满容量的单系统 Android。

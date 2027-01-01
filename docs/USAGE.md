@@ -19,10 +19,11 @@
 
 ## 2. 源码构建速查顺序（WSL2 / Linux）
 
-将 `scripts/*.py` 与 `vendor-headers/PianoMcaScan_v2.h` 放入 `~/unixnu-work/piano-port/`，并准备好 `v1.1.0` 预构建软链（`prebuilt-kernel` / `prebuilt-userland` / `prebuilt-host-tools`）后依次执行：
+先准备好私有输入清单（见 [docs/FLASHING_GUIDE.md §3.1.1](FLASHING_GUIDE.md)），将 `scripts/*.py` 与 `vendor-headers/PianoMcaScan_v2.h` 放入 `$UNIXNU_WORK_ROOT/piano-port/`（默认 `~/unixnu-work/piano-port/`；若本机脚本含作者路径请先按自己目录替换），并准备好 `v1.1.0` 预构建软链（`prebuilt-kernel` / `prebuilt-userland` / `prebuilt-host-tools`）后依次执行：
 
 ```bash
-cd ~/unixnu-work/piano-port
+export UNIXNU_WORK_ROOT="$HOME/unixnu-work"
+cd "$UNIXNU_WORK_ROOT/piano-port"
 python3 compile-piano-touch-backlight.py
 python3 compile-piano-thermal.py
 python3 compile-piano-power-audio.py
@@ -63,7 +64,9 @@ Get-FileHash D:\macos\out\v6-persistent\esp-piano-macos-v6.simg -Algorithm SHA25
 fastboot flash MACOS_ESP D:\macos\out\v6-persistent\esp-piano-macos-v6.simg
 fastboot reboot
 ```
-> 或进入 OrangeFox Recovery 运行 `python scripts/host/write_esp_v6_via_adb.py`（自动校验邻近分区哈希与 1 GiB 冷读 SHA-256）。
+> **仅限三系统 `sda38` 布局**：若你的 `MACOS_ESP` 位于 `sda38`，也可进入 OrangeFox Recovery 运行 `python scripts/host/write_esp_v6_via_adb.py`（自动校验邻近分区哈希与 1 GiB 冷读 SHA-256）。**双系统用户（`sda35`）请直接使用上面的 `fastboot flash MACOS_ESP`**。
+
+> **安全提醒**：默认 `configs/unixnu.toml` 开启了 `rootauth=0`、`sm8750-usb-shell=1` 并配合自动登录 `piano/piano`（插线即 root shell），日常稳定后建议关闭并设置密码。
 
 ### 3.3 多系统引导与串口调试
 - **多系统切换**：在 ColorOS KernelSU「Piano 多系统」中导入 3.15 MiB 的 `boot-piano-macos-v6-esp-v4.img`（此后只要更新 `MACOS_ESP`，无需重复更换此 boot 镜像）。
