@@ -1,6 +1,6 @@
 import os
 import sys, time, subprocess
-sys.path.insert(0, r'C:\Users\13524\.gemini\antigravity\brain\46d2ff76-3d3c-4560-9a36-ef29a4cbc9f8\scratch')
+sys.path.insert(0, r'<SCRATCH_DIR>')
 from diag_issues import WinSerial, run_cmd
 
 ADB = r'C:\Program Files\platform-tools\adb.exe'

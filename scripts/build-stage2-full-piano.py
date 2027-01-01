@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Build Complete All-in-One Stage 2+GPU+SoC native macOS 27.3 (26C62) boot image for Xiaomi Pad 8 Pro (piano, 12g).
 
 ZERO re-flashing of the 21 GiB `macos` UFS partition required; ZERO OnePlus `erhai`-only board drivers!
@@ -65,17 +65,17 @@ STAGE2 = PORT / 'work/stage2'
 VOL_WORK = STAGE2 / 'volumes'
 FULL_WORK = PORT / 'work/stage2-full'
 
-PIANO_GPU_FW_DIR = Path('/mnt/c/antigravity work space/macos/piano-gpu-fw')
-PIANO_WIFI_FW_DIR = Path('/mnt/c/antigravity work space/macos/piano-wifi-fw')
-PIANO_VIDEO_FW_DIR = Path('/mnt/c/antigravity work space/macos/piano-video-fw')
-WIN_OUT = Path('/mnt/c/antigravity work space/macos/out')
+PIANO_GPU_FW_DIR = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-gpu-fw'
+PIANO_WIFI_FW_DIR = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-wifi-fw'
+PIANO_VIDEO_FW_DIR = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-video-fw'
+WIN_OUT = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'out'
 
 FD = D / 'out/fd/piano-uefi-A-bundled.fd'
 DTB = PORT / 'work/inputs/piano-boot.dtb'
 MKBOOTIMG = R / 'Mu-Silicium-piano/Resources/Scripts/mkbootimg.py'
 SHIM_TREE = R / 'uefi-sheng'
 MU = R / 'Mu-Silicium-piano'
-REF_BOOT_ZIP = Path('/mnt/c/antigravity work space/macos/piano-v110/piano-ubuntu-v1.1.0-boot.zip')
+REF_BOOT_ZIP = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-v110/piano-ubuntu-v1.1.0-boot.zip'
 CONTAINER_BUILD = Path('/build')
 
 os.environ['APFS_PREBUILT_DIR'] = str(PORT / 'work/prebuilt-host-tools')

@@ -18,7 +18,7 @@ from pathlib import Path
 D = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'UniXNU-xiaomipad8pro'
 R = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-research'
 PORT = Path(os.environ.get('UNIXNU_WORK_ROOT', Path.home() / 'unixnu-work')) / 'piano-port'
-WIN_OUT = Path('/mnt/c/antigravity work space/macos/out')
+WIN_OUT = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'out'
 V4H_RAM_IMG = WIN_OUT / 'boot-piano-macos-26c62-full-v4h-backup.img'
 STAGE_ESP = WIN_OUT / 'stage2-macos-esp-full'
 OUT_DIR = WIN_OUT / 'v4h-persistent'
@@ -27,7 +27,7 @@ WORK_DIR = PORT / 'work/v4h-persistent'
 FD = D / 'out/fd/piano-uefi-A-bundled.fd'
 DTB = PORT / 'work/inputs/piano-boot.dtb'
 MKBOOTIMG = R / 'Mu-Silicium-piano/Resources/Scripts/mkbootimg.py'
-REF_BOOT_ZIP = Path('/mnt/c/antigravity work space/macos/piano-v110/piano-ubuntu-v1.1.0-boot.zip')
+REF_BOOT_ZIP = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-v110/piano-ubuntu-v1.1.0-boot.zip'
 
 sys.path.insert(0, str(D / 'tooling/persist'))
 import common  # noqa: E402

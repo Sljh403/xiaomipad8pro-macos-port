@@ -264,7 +264,7 @@ ln -sfn prebuilt-host-tools-v1.1.0 prebuilt-host-tools
 - `vendor-headers/PianoMcaScan_v2.h` → `~/unixnu-work/piano-port/vendor-headers/`
 - `patches/darwinboot/*.patch` 与 `patches/unixnu/*.patch` → 仅用于自行重建 `piano-uefi-A-bundled.fd` 时在**独立构建副本**中应用（切勿直接改动原版上游 git 仓库工作区）。
 
-> **路径说明**：当前部分 `scripts/*.py` 仍包含作者本机字面量路径（`/home/SLJH0403/unixnu-work/...` 或 `/mnt/c/antigravity work space/macos/...`）。在其他电脑复现时，请先**全局替换脚本中的本机路径**（暂未全部改为读取环境变量）；并注意本教程约定的三类输出目录：
+> **路径说明**：本仓库主要构建脚本已支持通过 `UNIXNU_WORK_ROOT`（Linux/WSL 侧，默认 `~/unixnu-work`）与 `PIANO_WIN_ROOT`（Windows 挂载侧，默认 `/mnt/c/antigravity work space/macos`）覆盖路径；并注意本教程约定的三类输出目录：
 > - `out/`：RAM 测试镜像（`boot-piano-macos-26c62-full-ram.img`）
 > - `out/v6-persistent/`：持久化 UEFI `boot` 镜像、`esp-piano-macos-v6.simg` 与 `manifest-v6.json`
 > - `out/stage2-store/`：首次刷入 `macos` 分区用的 `SHNGDATA` 稀疏镜像（`body` / `head`）

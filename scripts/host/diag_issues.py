@@ -103,7 +103,7 @@ def run_cmd(ser, cmd, timeout=10.0):
 def main():
     # 1. Extract all Sm8750Video V3/stage lines from boot-console.log
     print('=== BOOT LOG: Sm8750Video (first 80 lines) ===')
-    raw = open(r'C:\Users\13524\.gemini\antigravity\brain\46d2ff76-3d3c-4560-9a36-ef29a4cbc9f8\scratch\boot-console.log', 'rb').read().decode('utf-8', errors='replace')
+    raw = open(r'<SCRATCH_DIR>\boot-console.log', 'rb').read().decode('utf-8', errors='replace')
     vlines = [l for l in raw.splitlines() if 'Sm8750Video' in l]
     for l in vlines[:80]:
         print(l[:220])

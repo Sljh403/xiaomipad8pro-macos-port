@@ -25,8 +25,8 @@ TRUST = OUT / 'apple-26c62.trustcache'
 MKBOOTIMG = R / 'Mu-Silicium-piano/Resources/Scripts/mkbootimg.py'
 SHIM_TREE = R / 'uefi-sheng'
 MU = R / 'Mu-Silicium-piano'
-REF_BOOT_ZIP = Path('/mnt/c/antigravity work space/macos/piano-v110/piano-ubuntu-v1.1.0-boot.zip')
-WIN_OUT = Path('/mnt/c/antigravity work space/macos/out')
+REF_BOOT_ZIP = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-v110/piano-ubuntu-v1.1.0-boot.zip'
+WIN_OUT = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'out'
 
 V2_FLAGS = [
     '--header_version', '2',

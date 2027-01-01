@@ -22,7 +22,7 @@ UX = WORK_ROOT / 'UniXNU'
 PORT = WORK_ROOT / 'piano-port'
 KERNEL = PORT / 'work/prebuilt-kernel/builder/out/k27/kernel.macho'
 OUT = PORT / 'work/kext-build'
-WIN_AUDIO_FW = Path('/mnt/c/antigravity work space/macos/piano-audio-fw')
+WIN_AUDIO_FW = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-audio-fw'
 AUDIO_FW_WORK = PORT / 'work/audio-fw'
 
 XNU_TREE = UX / 'out/piano/macos-27.3-26C5035r/piano_macos/tree'

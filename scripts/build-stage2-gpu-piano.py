@@ -44,15 +44,15 @@ BASE_KC = PORT / 'work/driver-inputs/desktop_collection.bin'
 STAGE2 = PORT / 'work/stage2'
 VOL_WORK = STAGE2 / 'volumes'
 GPU_WORK = PORT / 'work/stage2-gpu'
-PIANO_FW_DIR = Path('/mnt/c/antigravity work space/macos/piano-gpu-fw')
-WIN_OUT = Path('/mnt/c/antigravity work space/macos/out')
+PIANO_FW_DIR = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-gpu-fw'
+WIN_OUT = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'out'
 
 FD = D / 'out/fd/piano-uefi-A-bundled.fd'
 DTB = PORT / 'work/inputs/piano-boot.dtb'
 MKBOOTIMG = R / 'Mu-Silicium-piano/Resources/Scripts/mkbootimg.py'
 SHIM_TREE = R / 'uefi-sheng'
 MU = R / 'Mu-Silicium-piano'
-REF_BOOT_ZIP = Path('/mnt/c/antigravity work space/macos/piano-v110/piano-ubuntu-v1.1.0-boot.zip')
+REF_BOOT_ZIP = Path(os.environ.get('PIANO_WIN_ROOT', '/mnt/c/antigravity work space/macos')) / 'piano-v110/piano-ubuntu-v1.1.0-boot.zip'
 CONTAINER_BUILD = Path('/build')
 
 os.environ['APFS_PREBUILT_DIR'] = str(PORT / 'work/prebuilt-host-tools')
